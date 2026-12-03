@@ -7,8 +7,9 @@
 --   * the RPC reorder_household_watchlist rejects duplicates, missing titles,
 --     foreign titles and non-pending titles; positions stay 1..N gap-free.
 --   * other households are fully isolated (no select/insert/update/delete).
---   * the queue holds ONE row per pending shared title and is gap-free 1..N;
---     leaving the pending set drops the row and re-entering appends at the end
+--   * the queue holds ONE row per active shared title and is gap-free 1..N;
+--     the title stays while any member has not finished it (Fase 13), and
+--     leaving the active set drops the row and re-entering appends at the end
 --     (pending-only, D-23), so the client and the RPC can never disagree about
 --     which titles are pending.
 --   * fully removing the title removes the order row through the FK cascade.
@@ -200,12 +201,26 @@ BEGIN;
 set local role authenticated;
 set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 
--- Move Interstellar to 'watched': nobody else keeps it pending, so its row is
--- deleted and the title leaves the pending set entirely.
+-- A finishes Interstellar. Since Fase 13 adding a title to Hogar makes every
+-- member take part, so B still has it pending and it must stay in the queue.
 update public.user_title_state
 set watch_status = 'watched'
 where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
   and title_id = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
+
+select 'R6a kept_while_partner_pending' as tag,
+       count(*)::int as got,
+       1 as expected
+from public.household_watchlist_order
+where household_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+  and title_id = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
+
+-- B finishes it too: nobody is left, so the row is deleted and the title leaves
+-- the pending set entirely.
+set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+select public.set_title_status(
+  'dddddddd-dddd-4ddd-8ddd-ddddddddddd1', 'shared', 'watched'
+);
 
 savepoint sp_watched;
 select public.reorder_household_watchlist(

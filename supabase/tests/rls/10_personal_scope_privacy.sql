@@ -131,15 +131,16 @@ BEGIN;
 set local role authenticated;
 set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 
--- A must see B's watching row even though B's scope is personal: by the time a
--- row is not pending it carries no private-queue information.
+-- Since Fase 13 «Viendo» stays in the queue, so a watching row in the personal
+-- scope IS private-queue membership: A must not see it. Only finished titles
+-- (history) of the personal scope stay visible, as P3 checks.
 with q as (
   select count(*)::int c
   from public.user_title_state
   where user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2'
     and watch_status = 'watching'
 )
-select 'P4 owner_reads_partner_watching_row' as tag, c as got, 1 as expected from q;
+select 'P4 partner_watching_personal_hidden' as tag, c as got, 0 as expected from q;
 COMMIT;
 
 -- ============================================================
@@ -151,10 +152,10 @@ set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 
 with q as (
   select count(*)::int c
-  from public.user_title_state
+  from public.watch_progress
   where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
-    and watch_status = 'watchlist'
-    and watch_scope = 'personal'
+    and status = 'watchlist'
+    and scope = 'personal'
 )
 select 'P5 owner_reads_own_personal_pending' as tag, c as got, 2 as expected from q;
 
@@ -172,6 +173,7 @@ set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
 
 with q as (
   select count(*)::int c from public.personal_watchlist_order
+  where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
 )
 select 'P7 partner_cannot_read_personal_order_table' as tag, c as got, 0 as expected from q;
 COMMIT;

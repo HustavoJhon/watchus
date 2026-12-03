@@ -10,8 +10,9 @@
 --     existing positions.
 --   * the single-write «queue this title» upsert (status + scope together)
 --     moves a title to the end of the other queue and compacts the source.
---   * finishing a title (watched) leaves its queue without losing the rating,
---     and re-queueing it appends at the end with the rating intact.
+--   * finishing a title (watched) leaves its queue once every member finished
+--     it, without losing the rating, and re-queueing it appends at the end with
+--     the rating intact.
 --   * reordering one queue never touches the other.
 --   * the partner never sees the personal queue nor its order rows, and C's
 --     household is unaffected.
@@ -294,7 +295,19 @@ update public.user_title_state set watch_status = 'watched'
 where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
   and title_id = '11111111-1111-4111-8111-111111111111';
 
-select 'W1 watched_leaves_queue' as tag, count(*)::int as got, 0 as expected
+-- Since Fase 13 B takes part in every Hogar title, so A finishing it is not
+-- enough: it stays in the queue until B finishes it too.
+select 'W1 watched_by_one_stays_in_queue' as tag, count(*)::int as got, 1 as expected
+from public.household_watchlist_order
+where title_id = '11111111-1111-4111-8111-111111111111';
+
+set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+select public.set_title_status(
+  '11111111-1111-4111-8111-111111111111', 'shared', 'watched'
+);
+set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+
+select 'W1b watched_by_both_leaves_queue' as tag, count(*)::int as got, 0 as expected
 from public.household_watchlist_order
 where title_id = '11111111-1111-4111-8111-111111111111';
 

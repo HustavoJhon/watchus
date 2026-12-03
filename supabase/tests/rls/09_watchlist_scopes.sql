@@ -85,18 +85,21 @@ COMMIT;
 -- ============================================================
 -- S1: existing rows default to 'shared' (no behaviour change)
 -- ============================================================
+-- Since Fase 13 user_title_state.watch_scope is a summary: A's row for t3 turns
+-- 'shared' once B adds t3 to Hogar (A takes part there too), while A keeps his
+-- personal participation and position for it.
 BEGIN;
 select 'S1 default_scope_is_shared' as tag,
        count(*)::int as got,
-       4 as expected
+       5 as expected
 from public.user_title_state
 where watch_status = 'watchlist' and watch_scope = 'shared';
 
 select 'S1b explicit_personal_kept' as tag,
        count(*)::int as got,
        2 as expected
-from public.user_title_state
-where watch_status = 'watchlist' and watch_scope = 'personal';
+from public.watch_progress
+where status = 'watchlist' and scope = 'personal';
 COMMIT;
 
 -- ============================================================
@@ -315,12 +318,12 @@ BEGIN;
 set local role authenticated;
 set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 
--- t3: A personal -> shared. B already holds it shared, so the household row
--- stays put; A's personal row disappears.
-update public.user_title_state
-set watch_scope = 'shared'
-where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
-  and title_id = 'ffffffff-ffff-4fff-8fff-fffffffffff3';
+-- t3: A takes it out of Para mí. B already holds it in Hogar (and since Fase 13
+-- A takes part there too), so the household row stays put; A's personal row
+-- disappears and his personal queue is compacted.
+select public.remove_title_from_list(
+  'ffffffff-ffff-4fff-8fff-fffffffffff3', 'personal'
+);
 
 select 'S8 personal_row_dropped_on_scope_change' as tag,
        count(*)::int as got,
@@ -498,18 +501,18 @@ from (
       or max(position) <> count(*)
 ) broken;
 
--- No shared queue row without a supporting shared-pending member.
+-- No shared queue row without a member who has not finished it yet.
 select 'S13c no_orphan_shared_rows' as tag,
        count(*)::int as got,
        0 as expected
 from public.household_watchlist_order w
 where not exists (
   select 1
-  from public.user_title_state s
-  join public.profiles p on p.id = s.user_id
-  where s.title_id = w.title_id
-    and s.watch_status = 'watchlist'
-    and s.watch_scope = 'shared'
+  from public.watch_progress wp
+  join public.profiles p on p.id = wp.user_id
+  where wp.title_id = w.title_id
+    and wp.status <> 'watched'
+    and wp.scope = 'shared'
     and p.household_id = w.household_id
 );
 
@@ -520,10 +523,10 @@ select 'S13d no_orphan_personal_rows' as tag,
 from public.personal_watchlist_order w
 where not exists (
   select 1
-  from public.user_title_state s
-  where s.user_id = w.user_id
-    and s.title_id = w.title_id
-    and s.watch_status = 'watchlist'
-    and s.watch_scope = 'personal'
+  from public.watch_progress wp
+  where wp.user_id = w.user_id
+    and wp.title_id = w.title_id
+    and wp.status <> 'watched'
+    and wp.scope = 'personal'
 );
 COMMIT;
