@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeartIcon, Trash2Icon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,10 +15,11 @@ import { useAuth } from '@/lib/auth'
 import { listSearch } from '@/lib/lists'
 import { addedAtOf } from '@/lib/catalog'
 import { addedLabel } from '@/lib/recent'
-import { useCatalog, useCatalogMutations } from '@/lib/queries'
+import { queryKeys, useCatalog, useCatalogMutations } from '@/lib/queries'
 import { formatShortDate } from '@/lib/format'
 import { backdropUrl, posterUrl } from '@/lib/tmdb/config'
 import { fetchTitleDetails, trailerEmbedUrl } from '@/lib/tmdb/details'
+import type { SeriesSummary } from '@/lib/tmdb/details'
 import { tmdbUserMessage } from '@/lib/tmdb/errors'
 import type { TmdbMediaType } from '@/lib/tmdb/types'
 
@@ -43,6 +44,7 @@ function TitleDetailPage() {
   const { tmdbId, mediaType } = Route.useSearch()
   const auth = useAuth()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const catalogQuery = useCatalog(auth.user)
   const mutations = useCatalogMutations(auth.user)
 
@@ -50,7 +52,20 @@ function TitleDetailPage() {
 
   const detailsQuery = useQuery({
     queryKey: ['tmdb_details', tmdbId, mediaType],
-    queryFn: () => fetchTitleDetails(tmdbId!, mediaType!),
+    queryFn: async () => {
+      const details = await fetchTitleDetails(tmdbId!, mediaType!)
+      // The cards' light series summary is part of these details: cache it so
+      // the lists do not ask TMDB again for this series.
+      if (mediaType === 'tv') {
+        queryClient.setQueryData(queryKeys.seriesSummary(tmdbId!), {
+          seasons: details.seasons,
+          lastAired: details.lastAired,
+          nextToAir: details.nextToAir,
+          inProduction: details.inProduction,
+        } satisfies SeriesSummary)
+      }
+      return details
+    },
     enabled: tmdbId != null && mediaType != null,
     staleTime: 10 * 60 * 1000,
   })
