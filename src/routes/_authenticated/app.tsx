@@ -4,7 +4,12 @@ import {
   Outlet,
   useLocation,
 } from '@tanstack/react-router'
-import { SearchIcon, HomeIcon, LibraryIcon } from 'lucide-react'
+import {
+  LayoutGridIcon,
+  SearchIcon,
+  SofaIcon,
+  UserRoundIcon,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_authenticated/app')({
@@ -14,18 +19,28 @@ export const Route = createFileRoute('/_authenticated/app')({
 const tabs = [
   {
     to: '/app',
+    params: undefined,
     label: 'Inicio',
-    icon: HomeIcon,
+    icon: LayoutGridIcon,
     active: (pathname: string) => pathname === '/app',
   },
   {
-    to: '/app/catalog',
-    label: 'Catálogo',
-    icon: LibraryIcon,
-    active: (pathname: string) => pathname.startsWith('/app/catalog'),
+    to: '/app/lista/$list',
+    params: { list: 'hogar' as const },
+    label: 'Hogar',
+    icon: SofaIcon,
+    active: (pathname: string) => pathname.startsWith('/app/lista/hogar'),
+  },
+  {
+    to: '/app/lista/$list',
+    params: { list: 'para-mi' as const },
+    label: 'Para mí',
+    icon: UserRoundIcon,
+    active: (pathname: string) => pathname.startsWith('/app/lista/para-mi'),
   },
   {
     to: '/app/search',
+    params: undefined,
     label: 'Búsqueda',
     icon: SearchIcon,
     active: (pathname: string) => pathname.startsWith('/app/search'),
@@ -42,8 +57,9 @@ function AppLayout() {
             const active = tab.active(pathname)
             return (
               <Link
-                key={tab.to}
+                key={tab.label}
                 to={tab.to}
+                params={tab.params}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors',
@@ -65,14 +81,15 @@ function AppLayout() {
 
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-border bg-background/90 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-background/90 backdrop-blur-md md:hidden"
       >
         {tabs.map((tab) => {
           const active = tab.active(pathname)
           return (
             <Link
-              key={tab.to}
+              key={tab.label}
               to={tab.to}
+              params={tab.params}
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'flex flex-col items-center gap-1 py-2 text-[0.65rem] font-medium transition-colors',

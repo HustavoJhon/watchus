@@ -1,0 +1,196 @@
+import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { SearchIcon } from 'lucide-react'
+import { ReorderBoard } from '@/components/catalog-board'
+import { QueueActionsMenu } from '@/components/title-actions'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { useAuth } from '@/lib/auth'
+import type { CatalogItem, WatchScope, WatchStatus } from '@/lib/catalog'
+import { catalogSearch, filterCatalog } from '@/lib/catalog-filter'
+import {
+  availableQueueMoves,
+  planQueueMove,
+  reorderWithSubset,
+} from '@/lib/catalog-order'
+import type { QueueMove } from '@/lib/catalog-order'
+import { listName } from '@/lib/lists'
+import type { ListSearch } from '@/lib/lists'
+import { useCatalogMutations } from '@/lib/queries'
+import { describeReorderError } from '@/lib/reorder-error'
+import { toast } from '@/lib/toast'
+import { pendingInScope } from '@/lib/watchlist'
+
+/**
+ * One list (Hogar or Para mí) in its own priority order (#1 = next).
+ *
+ * The text and type filters only hide cards; they never change the order.
+ * Every move submits the list's full order (see `planQueueMove`), and while the
+ * list is being saved its controls are disabled, so two reorders of the same
+ * list can never race each other.
+ */
+export function ListQueue({
+  scope,
+  items,
+  filters,
+}: {
+  scope: WatchScope
+  items: CatalogItem[]
+  filters: ListSearch
+}) {
+  const auth = useAuth()
+  const mutations = useCatalogMutations(auth.user)
+  const [announcement, setAnnouncement] = useState('')
+
+  const reorder =
+    scope === 'shared' ? mutations.reorderShared : mutations.reorderPersonal
+  const saving = reorder.isPending
+
+  const full = pendingInScope(items, scope)
+  const visible = pendingInScope(
+    filterCatalog(
+      items,
+      catalogSearch({ query: filters.q, type: filters.type }),
+    ),
+    scope,
+  )
+  const fullIds = full.map((item) => item.title.id)
+  const visibleIds = visible.map((item) => item.title.id)
+  const narrowed = filters.type !== 'all' || filters.q.trim() !== ''
+
+  function submitOrder(orderedIds: string[], movedId: string) {
+    const movedTitle =
+      items.find((item) => item.title.id === movedId)?.title.title ??
+      'El título'
+    reorder.mutate(orderedIds, {
+      onSuccess: () =>
+        setAnnouncement(
+          `${movedTitle} ahora es #${orderedIds.indexOf(movedId) + 1} en ${listName(scope)}.`,
+        ),
+      onError: (error) =>
+        toast({
+          title: `No se pudo ordenar ${listName(scope)}`,
+          description: describeReorderError(error),
+        }),
+    })
+  }
+
+  function onDrag(from: number, to: number) {
+    submitOrder(
+      reorderWithSubset(fullIds, visibleIds, from, to),
+      visibleIds[from],
+    )
+  }
+
+  function onMove(titleId: string, move: QueueMove) {
+    const next = planQueueMove(fullIds, visibleIds, titleId, move)
+    if (next) submitOrder(next, titleId)
+  }
+
+  function onSendTo(item: CatalogItem, target: WatchScope) {
+    mutations.queue.mutate(
+      { titleId: item.title.id, scope: target },
+      {
+        onSuccess: () =>
+          toast({
+            title: `Añadido al final de ${listName(target)}`,
+            description: item.title.title,
+          }),
+        onError: () =>
+          toast({
+            title: 'No se pudo cambiar de lista',
+            description: item.title.title,
+          }),
+      },
+    )
+  }
+
+  function onSetStatus(item: CatalogItem, status: WatchStatus) {
+    mutations.setStatus.mutate(
+      { titleId: item.title.id, status },
+      {
+        onSuccess: () =>
+          toast({
+            title:
+              status === 'watched'
+                ? 'Marcado como visto'
+                : 'Marcado como viendo',
+            description: item.title.title,
+          }),
+        onError: () =>
+          toast({
+            title: 'No se pudo actualizar el estado',
+            description: item.title.title,
+          }),
+      },
+    )
+  }
+
+  if (full.length === 0) {
+    return <EmptyList scope={scope} />
+  }
+
+  if (narrowed && visible.length === 0) {
+    return (
+      <Card className="flex flex-col items-center gap-2 bg-muted/40 p-8 text-center">
+        <p className="text-sm font-medium">
+          {filters.q.trim()
+            ? `Nada en ${listName(scope)} coincide con «${filters.q.trim()}»`
+            : 'Ningún título de este tipo en la lista'}
+        </p>
+        {filters.q.trim() ? (
+          <Button asChild variant="outline" size="sm">
+            <Link to="/app/search" search={{ q: filters.q.trim() }}>
+              <SearchIcon />
+              Buscar en TMDB
+            </Link>
+          </Button>
+        ) : null}
+      </Card>
+    )
+  }
+
+  return (
+    <>
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+      <ReorderBoard
+        items={visible}
+        scope={scope}
+        disabled={saving}
+        onMove={onDrag}
+        renderMenu={(item) => (
+          <QueueActionsMenu
+            item={item}
+            scope={scope}
+            disabled={saving}
+            available={availableQueueMoves(fullIds, visibleIds, item.title.id)}
+            onMove={(move) => onMove(item.title.id, move)}
+            onSendTo={(target) => onSendTo(item, target)}
+            onSetStatus={(status) => onSetStatus(item, status)}
+          />
+        )}
+      />
+    </>
+  )
+}
+
+function EmptyList({ scope }: { scope: WatchScope }) {
+  return (
+    <Card className="flex flex-col items-center gap-2 bg-muted/40 p-8 text-center">
+      <p className="text-sm font-medium">{listName(scope)} está vacía</p>
+      <p className="max-w-sm text-sm text-muted-foreground">
+        {scope === 'shared'
+          ? 'Añade películas y series para ver juntos. Cada título nuevo entra al final de la lista.'
+          : 'Lo que quieras ver por tu cuenta. Tu pareja no ve esta lista.'}
+      </p>
+      <Button asChild className="mt-2">
+        <Link to="/app/search" search={{ q: '' }}>
+          <SearchIcon />
+          Buscar títulos
+        </Link>
+      </Button>
+    </Card>
+  )
+}

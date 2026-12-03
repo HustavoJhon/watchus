@@ -25,6 +25,7 @@ import { Route as AuthenticatedAppHogarRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppSearchRouteImport } from './routes/_authenticated/app/search'
 import { Route as AuthenticatedAppStatsRouteImport } from './routes/_authenticated/app/stats'
 import { Route as AuthenticatedAppWatchlistRouteImport } from './routes/_authenticated/app/watchlist'
+import { Route as AuthenticatedAppListaListRouteImport } from './routes/_authenticated/app/lista.$list'
 import { Route as AuthenticatedAppTitleTitleIdRouteImport } from './routes/_authenticated/app/title.$titleId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -107,6 +108,12 @@ const AuthenticatedAppWatchlistRoute =
     path: '/watchlist',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppListaListRoute =
+  AuthenticatedAppListaListRouteImport.update({
+    id: '/lista/$list',
+    path: '/lista/$list',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppTitleTitleIdRoute =
   AuthenticatedAppTitleTitleIdRouteImport.update({
     id: '/title/$titleId',
@@ -129,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/app/stats': typeof AuthenticatedAppStatsRoute
   '/app/watchlist': typeof AuthenticatedAppWatchlistRoute
   '/app/': typeof AuthenticatedAppIndexRoute
+  '/app/lista/$list': typeof AuthenticatedAppListaListRoute
   '/app/title/$titleId': typeof AuthenticatedAppTitleTitleIdRoute
 }
 export interface FileRoutesByTo {
@@ -145,6 +153,7 @@ export interface FileRoutesByTo {
   '/app/stats': typeof AuthenticatedAppStatsRoute
   '/app/watchlist': typeof AuthenticatedAppWatchlistRoute
   '/app': typeof AuthenticatedAppIndexRoute
+  '/app/lista/$list': typeof AuthenticatedAppListaListRoute
   '/app/title/$titleId': typeof AuthenticatedAppTitleTitleIdRoute
 }
 export interface FileRoutesById {
@@ -165,6 +174,7 @@ export interface FileRoutesById {
   '/_authenticated/app/stats': typeof AuthenticatedAppStatsRoute
   '/_authenticated/app/watchlist': typeof AuthenticatedAppWatchlistRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
+  '/_authenticated/app/lista/$list': typeof AuthenticatedAppListaListRoute
   '/_authenticated/app/title/$titleId': typeof AuthenticatedAppTitleTitleIdRoute
 }
 export interface FileRouteTypes {
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/app/stats'
     | '/app/watchlist'
     | '/app/'
+    | '/app/lista/$list'
     | '/app/title/$titleId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/app/stats'
     | '/app/watchlist'
     | '/app'
+    | '/app/lista/$list'
     | '/app/title/$titleId'
   id:
     | '__root__'
@@ -219,6 +231,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/stats'
     | '/_authenticated/app/watchlist'
     | '/_authenticated/app/'
+    | '/_authenticated/app/lista/$list'
     | '/_authenticated/app/title/$titleId'
   fileRoutesById: FileRoutesById
 }
@@ -343,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppWatchlistRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/lista/$list': {
+      id: '/_authenticated/app/lista/$list'
+      path: '/lista/$list'
+      fullPath: '/app/lista/$list'
+      preLoaderRoute: typeof AuthenticatedAppListaListRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/title/$titleId': {
       id: '/_authenticated/app/title/$titleId'
       path: '/title/$titleId'
@@ -360,6 +380,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppStatsRoute: typeof AuthenticatedAppStatsRoute
   AuthenticatedAppWatchlistRoute: typeof AuthenticatedAppWatchlistRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
+  AuthenticatedAppListaListRoute: typeof AuthenticatedAppListaListRoute
   AuthenticatedAppTitleTitleIdRoute: typeof AuthenticatedAppTitleTitleIdRoute
 }
 
@@ -370,6 +391,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppStatsRoute: AuthenticatedAppStatsRoute,
   AuthenticatedAppWatchlistRoute: AuthenticatedAppWatchlistRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
+  AuthenticatedAppListaListRoute: AuthenticatedAppListaListRoute,
   AuthenticatedAppTitleTitleIdRoute: AuthenticatedAppTitleTitleIdRoute,
 }
 

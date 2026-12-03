@@ -50,6 +50,7 @@ export function LocalSearchResults({
   query: string
   mediaType: SearchMediaType
 }) {
+  const [showAll, setShowAll] = useState(false)
   const trimmed = query.trim()
   const matches = rankByQuery(
     filterCatalog(items, catalogSearch({ query: trimmed, type: mediaType })),
@@ -67,17 +68,17 @@ export function LocalSearchResults({
           </span>
         </h2>
         {matches.length > LOCAL_LIMIT ? (
-          <Link
-            to="/app/catalog"
-            search={catalogSearch({ view: 'library', query: trimmed })}
+          <button
+            type="button"
+            onClick={() => setShowAll((value) => !value)}
             className="text-xs font-medium text-primary"
           >
-            Ver todos
-          </Link>
+            {showAll ? 'Ver menos' : `Ver los ${matches.length}`}
+          </button>
         ) : null}
       </header>
       <ul className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
-        {matches.slice(0, LOCAL_LIMIT).map((item) => (
+        {(showAll ? matches : matches.slice(0, LOCAL_LIMIT)).map((item) => (
           <li key={item.title.id} className="w-28 shrink-0 list-none sm:w-32">
             <TitleCard item={item} meta={placementLabel(item)} />
           </li>

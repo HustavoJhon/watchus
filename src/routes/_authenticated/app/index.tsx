@@ -10,7 +10,7 @@ import { useAuth } from '@/lib/auth'
 import { useAllReviews, useCatalog, useHouseholdContext } from '@/lib/queries'
 import type { CatalogItem } from '@/lib/catalog'
 import type { ReviewRow } from '@/lib/reviews'
-import { catalogSearch } from '@/lib/catalog-filter'
+import { listSearch } from '@/lib/lists'
 import { formatRelativeTime } from '@/lib/format'
 import { watchlistSections } from '@/lib/watchlist'
 
@@ -68,9 +68,10 @@ function buildActivity(
 }
 
 const watchlistUrl = {
-  to: '/app/catalog',
-  search: catalogSearch({ view: 'queue' }),
-}
+  to: '/app/lista/$list',
+  params: { list: 'hogar' },
+  search: listSearch(),
+} as const
 
 function DashboardPage() {
   const auth = useAuth()
@@ -145,7 +146,7 @@ function DashboardPage() {
               <h2 className="text-base font-semibold">Tu lista</h2>
               <Button asChild variant="ghost" size="sm">
                 <Link {...watchlistUrl}>
-                  Ver catálogo
+                  Ver Hogar
                   <ArrowRightIcon />
                 </Link>
               </Button>

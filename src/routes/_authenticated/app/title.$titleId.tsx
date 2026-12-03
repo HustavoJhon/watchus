@@ -17,7 +17,7 @@ import { ReviewsSection } from '@/components/reviews'
 import { EpisodesSection } from '@/components/episodes'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth'
-import { catalogSearch } from '@/lib/catalog-filter'
+import { listSearch } from '@/lib/lists'
 import { addedAtOf } from '@/lib/catalog'
 import { addedLabel, placementLabel, queueMemberships } from '@/lib/recent'
 import { useCatalog, useCatalogMutations } from '@/lib/queries'
@@ -297,8 +297,9 @@ function TitleDetailPage() {
                   item={item}
                   onRemoved={() =>
                     void navigate({
-                      to: '/app/catalog',
-                      search: catalogSearch(),
+                      to: '/app/lista/$list',
+                      params: { list: 'hogar' },
+                      search: listSearch(),
                     })
                   }
                   trigger={
