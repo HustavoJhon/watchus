@@ -157,7 +157,7 @@ export function TitleCard({
   const poster = posterUrl(title.poster_path, 300)
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:bg-accent/40">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:bg-accent/40">
       <Link
         to="/app/title/$titleId"
         params={{ titleId: title.id }}
