@@ -2,6 +2,7 @@ import { tmdbGet } from './client'
 import { parseYear } from './mapper'
 import type {
   TmdbDetailResponse,
+  TmdbEpisodePointer,
   TmdbMediaType,
   TmdbSeasonDetailResponse,
 } from './types'
@@ -26,6 +27,29 @@ export interface TitleDetails {
   trailerKey: string | null
   /** TV only: seasons available for this series (including specials, 0). */
   seasons: SeasonSummary[]
+  /** TV only: latest aired episode; caps what counts towards progress. */
+  lastAired: EpisodePointer | null
+  /** TV only: next scheduled episode, when TMDB knows it. */
+  nextToAir: EpisodePointer | null
+  /** TV only: still producing episodes (an ongoing series). */
+  inProduction: boolean
+}
+
+export interface EpisodePointer {
+  seasonNumber: number
+  episodeNumber: number
+  airDate: string | null
+}
+
+/**
+ * What progress needs from a series, and nothing else: its seasons and how far
+ * it has aired. Light enough to ask for every series a list shows.
+ */
+export interface SeriesSummary {
+  seasons: SeasonSummary[]
+  lastAired: EpisodePointer | null
+  nextToAir: EpisodePointer | null
+  inProduction: boolean
 }
 
 export interface SeasonSummary {
@@ -105,6 +129,29 @@ export async function fetchTitleDetails(
     director: findDirector(detail),
     creators: (detail.created_by ?? []).map((creator) => creator.name ?? ''),
     trailerKey: findTrailer(detail),
+    ...seriesSummaryOf(detail),
+  }
+}
+
+function toPointer(
+  pointer: TmdbEpisodePointer | null | undefined,
+): EpisodePointer | null {
+  if (
+    !pointer ||
+    pointer.season_number == null ||
+    pointer.episode_number == null
+  ) {
+    return null
+  }
+  return {
+    seasonNumber: pointer.season_number,
+    episodeNumber: pointer.episode_number,
+    airDate: pointer.air_date ?? null,
+  }
+}
+
+function seriesSummaryOf(detail: TmdbDetailResponse): SeriesSummary {
+  return {
     seasons: (detail.seasons ?? [])
       .filter((season) => (season.season_number ?? 0) >= 0)
       .sort((a, b) => (a.season_number ?? 0) - (b.season_number ?? 0))
@@ -116,7 +163,18 @@ export async function fetchTitleDetails(
         airDate: season.air_date ?? null,
         posterPath: season.poster_path ?? null,
       })),
+    lastAired: toPointer(detail.last_episode_to_air),
+    nextToAir: toPointer(detail.next_episode_to_air),
+    inProduction: detail.in_production ?? false,
   }
+}
+
+/** Seasons and air state of a series, without credits or videos. */
+export async function fetchSeriesSummary(
+  tmdbId: number,
+): Promise<SeriesSummary> {
+  const detail = await tmdbGet<TmdbDetailResponse>(`/tv/${tmdbId}`)
+  return seriesSummaryOf(detail)
 }
 
 /**

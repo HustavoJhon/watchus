@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchSeasonEpisodes, fetchTitleDetails } from '@/lib/tmdb/details'
+import {
+  fetchSeasonEpisodes,
+  fetchSeriesSummary,
+  fetchTitleDetails,
+} from '@/lib/tmdb/details'
 
 function jsonResponse(payload: unknown): Response {
   return {
@@ -113,5 +117,63 @@ describe('fetchTitleDetails', () => {
     ])
     expect(details.seasons[0].name).toBe('Temporada 0')
     expect(details.seasons[2].episodeCount).toBe(8)
+  })
+})
+
+describe('fetchSeriesSummary', () => {
+  it('keeps seasons and how far the series has aired, without extras', async () => {
+    vi.stubEnv('VITE_TMDB_API_KEY', 'secret')
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        in_production: true,
+        seasons: [
+          { id: 20, season_number: 2, episode_count: 8, name: 'T2' },
+          { id: 0, season_number: 0, episode_count: 3, name: 'Especiales' },
+          { id: 10, season_number: 1, episode_count: 10, name: 'T1' },
+        ],
+        last_episode_to_air: {
+          season_number: 2,
+          episode_number: 5,
+          air_date: '2026-11-20',
+        },
+        next_episode_to_air: { season_number: 2, episode_number: 6 },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const summary = await fetchSeriesSummary(42)
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/tv/42')
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain(
+      'append_to_response',
+    )
+    expect(summary.seasons.map((s) => s.seasonNumber)).toEqual([0, 1, 2])
+    expect(summary.lastAired).toEqual({
+      seasonNumber: 2,
+      episodeNumber: 5,
+      airDate: '2026-11-20',
+    })
+    expect(summary.nextToAir).toEqual({
+      seasonNumber: 2,
+      episodeNumber: 6,
+      airDate: null,
+    })
+    expect(summary.inProduction).toBe(true)
+  })
+
+  it('treats a missing pointer as unknown', async () => {
+    vi.stubEnv('VITE_TMDB_API_KEY', 'secret')
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ seasons: [], last_episode_to_air: null }),
+        ),
+    )
+    const summary = await fetchSeriesSummary(7)
+    expect(summary.lastAired).toBeNull()
+    expect(summary.nextToAir).toBeNull()
+    expect(summary.inProduction).toBe(false)
   })
 })

@@ -104,4 +104,15 @@ export interface TmdbDetailResponse extends TmdbMovieResult {
   videos?: TmdbVideosResponse
   created_by?: Array<{ name?: string; id?: number }>
   seasons?: TmdbSeasonSummary[]
+  /** TV only: the latest aired episode (null before the premiere). */
+  last_episode_to_air?: TmdbEpisodePointer | null
+  /** TV only: the next scheduled episode, if any. */
+  next_episode_to_air?: TmdbEpisodePointer | null
+  in_production?: boolean
+}
+
+export interface TmdbEpisodePointer {
+  season_number?: number
+  episode_number?: number
+  air_date?: string | null
 }
