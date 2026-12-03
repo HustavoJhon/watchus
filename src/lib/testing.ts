@@ -36,6 +36,8 @@ export function makeItem(overrides: Partial<CatalogItem> = {}): CatalogItem {
     partnerScope: null,
     ownUpdatedAt: null,
     partnerUpdatedAt: null,
+    ownAddedAt: null,
+    partnerAddedAt: null,
     sharedPosition: null,
     personalPosition: null,
   }

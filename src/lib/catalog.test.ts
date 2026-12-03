@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCatalog, watchedByBoth } from '@/lib/catalog'
+import { addedAtOf, buildCatalog, watchedByBoth } from '@/lib/catalog'
 import type { CatalogItem } from '@/lib/catalog'
 import type { TitleRow } from '@/lib/catalog'
 
@@ -29,6 +29,7 @@ function stateRow(
     rating: number | null
     is_favorite: boolean
     updated_at: string | null
+    created_at: string | null
   }> = {},
 ) {
   return {
@@ -39,6 +40,7 @@ function stateRow(
     rating: overrides.rating ?? null,
     is_favorite: overrides.is_favorite ?? false,
     updated_at: overrides.updated_at ?? null,
+    created_at: overrides.created_at ?? null,
     title: t,
   }
 }
@@ -153,11 +155,38 @@ describe('watchedByBoth', () => {
       partnerUpdatedAt: null,
       ownScope: 'shared',
       partnerScope: 'shared',
+      ownAddedAt: null,
+      partnerAddedAt: null,
       sharedPosition: null,
       personalPosition: null,
     }
     expect(watchedByBoth(base)).toBe(true)
     expect(watchedByBoth({ ...base, partnerStatus: 'watchlist' })).toBe(false)
     expect(watchedByBoth({ ...base, ownStatus: 'watching' })).toBe(false)
+  })
+})
+
+describe('addedAtOf', () => {
+  it('uses the household row date, not the global title creation', () => {
+    // The title row was created long ago by another household.
+    const t = title({ created_at: '2020-01-01T00:00:00Z' })
+    const [item] = buildCatalog(
+      [
+        stateRow('me', t, { created_at: '2026-12-01T10:00:00Z' }),
+        stateRow('partner', t, { created_at: '2026-11-30T09:00:00Z' }),
+      ],
+      'me',
+    )
+    expect(item.ownAddedAt).toBe('2026-12-01T10:00:00Z')
+    expect(item.partnerAddedAt).toBe('2026-11-30T09:00:00Z')
+    expect(addedAtOf(item)).toBe('2026-11-30T09:00:00Z')
+  })
+
+  it('falls back to the title date when no row carries one', () => {
+    const [item] = buildCatalog(
+      [stateRow('me', title({ created_at: '2026-05-05T00:00:00Z' }))],
+      'me',
+    )
+    expect(addedAtOf(item)).toBe('2026-05-05T00:00:00Z')
   })
 })

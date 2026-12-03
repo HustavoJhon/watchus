@@ -31,6 +31,14 @@ export interface CatalogItem {
   ownUpdatedAt: string | null
   partnerUpdatedAt: string | null
   /**
+   * When this member brought the title into their collection: the creation
+   * time of their `user_title_state` row. Unlike `titles.created_at`, which is
+   * global across households, this is the household's own incorporation date.
+   */
+  ownAddedAt: string | null
+  /** Same as `ownAddedAt`, for the partner (null when hidden or absent). */
+  partnerAddedAt: string | null
+  /**
    * Position in the shared household queue (1..N), or null when the title is
    * not in it. Assigned by the client after fetching the household order.
    */
@@ -66,6 +74,8 @@ interface JoinedStateRow {
   rating: number | null
   is_favorite: boolean
   updated_at: string | null
+  /** Optional so older callers and fixtures without it still type-check. */
+  created_at?: string | null
   title: TitleRow
 }
 
@@ -110,6 +120,8 @@ export function buildCatalog(
       partnerScope: partner?.watch_scope ?? null,
       ownUpdatedAt: own?.updated_at ?? null,
       partnerUpdatedAt: partner?.updated_at ?? null,
+      ownAddedAt: own?.created_at ?? null,
+      partnerAddedAt: partner?.created_at ?? null,
       sharedPosition: null,
       personalPosition: null,
     })
@@ -120,14 +132,32 @@ export function buildCatalog(
 export const watchedByBoth = (item: CatalogItem): boolean =>
   item.ownStatus === 'watched' && item.partnerStatus === 'watched'
 
+/**
+ * When the household incorporated the title: the earliest visible member row.
+ * Falls back to the global `titles.created_at` only when no row carries a date
+ * (a schema without `created_at` in the select), so the value is always set.
+ *
+ * This is about *when* something was added. It has nothing to do with queue
+ * priority, which lives in `sharedPosition` / `personalPosition`.
+ */
+export function addedAtOf(item: CatalogItem): string {
+  const dates = [item.ownAddedAt, item.partnerAddedAt].filter(
+    (value): value is string => value != null,
+  )
+  if (dates.length === 0) return item.title.created_at
+  return dates.reduce((earliest, value) =>
+    value.localeCompare(earliest) < 0 ? value : earliest,
+  )
+}
+
 /** Fetches the household catalog (RLS filters to viewer + partner rows). */
 export function getCatalog() {
   return supabase
     .from('user_title_state')
     .select(
-      'user_id, watch_status, watch_scope, watched_at, rating, is_favorite, updated_at, title:titles(*)',
+      'user_id, watch_status, watch_scope, watched_at, rating, is_favorite, created_at, updated_at, title:titles(*)',
     )
-    .order('created_at', { referencedTable: 'titles', ascending: false })
+    .order('created_at', { ascending: false })
 }
 
 /**
@@ -139,9 +169,9 @@ export function getCatalogWithoutScopes() {
   return supabase
     .from('user_title_state')
     .select(
-      'user_id, watch_status, watched_at, rating, is_favorite, updated_at, title:titles(*)',
+      'user_id, watch_status, watched_at, rating, is_favorite, created_at, updated_at, title:titles(*)',
     )
-    .order('created_at', { referencedTable: 'titles', ascending: false })
+    .order('created_at', { ascending: false })
 }
 
 /**

@@ -42,6 +42,8 @@ function item(overrides: Partial<CatalogItem> = {}): CatalogItem {
     partnerUpdatedAt: null,
     ownScope: null,
     partnerScope: null,
+    ownAddedAt: null,
+    partnerAddedAt: null,
     sharedPosition: null,
     personalPosition: null,
     ...overrides,
