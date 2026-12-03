@@ -221,7 +221,10 @@ export function TitleCard({
       </div>
 
       {menu ? (
-        <div className="absolute top-2 right-2 z-10 transition-opacity md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:focus-within:pointer-events-auto md:focus-within:opacity-100">
+        // Hidden until hover only on devices that can hover. Gating on width
+        // (`md:`) hid the controls for good on touch tablets and touch laptops,
+        // where `group-hover` never fires.
+        <div className="absolute top-2 right-2 z-10 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0">
           {menu}
         </div>
       ) : null}
