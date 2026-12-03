@@ -84,5 +84,5 @@ export function watchlistCountLabel(count: number): string {
 
 /** Human label for a queue, used in section headers and filter chips. */
 export function watchlistScopeLabel(scope: WatchlistScope): string {
-  return scope === 'shared' ? 'Hogar' : 'Solo para mí'
+  return scope === 'shared' ? 'Para el hogar' : 'Solo para mí'
 }

@@ -41,7 +41,7 @@ const statusOptions: Array<{ value: StatusFilter; label: string }> = [
 
 const scopeOptions: Array<{ value: ScopeFilter; label: string }> = [
   { value: 'all', label: 'Ambas listas' },
-  { value: 'shared', label: 'Hogar' },
+  { value: 'shared', label: 'Para el hogar' },
   { value: 'personal', label: 'Solo para mí' },
 ]
 

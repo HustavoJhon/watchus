@@ -120,7 +120,7 @@ describe('watchlistCountLabel', () => {
 
 describe('watchlistScopeLabel', () => {
   it('labels both queues', () => {
-    expect(watchlistScopeLabel('shared')).toBe('Hogar')
+    expect(watchlistScopeLabel('shared')).toBe('Para el hogar')
     expect(watchlistScopeLabel('personal')).toBe('Solo para mí')
   })
 })
