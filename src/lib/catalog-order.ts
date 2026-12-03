@@ -134,8 +134,12 @@ export function applyPendingOrder(
  * Recomputes the full pending order when only a filtered subset is visible
  * (e.g. a movie-only view). `displayedIds` must be a subsequence of
  * `fullIds`; the item at `from` moves to `to` inside the subset, and the
- * hidden items keep their relative place in the full list. Returns the new
- * full id order (the full pending set, as required by the RPC).
+ * hidden items keep their place relative to every other title. Returns the
+ * new full id order (the full pending set, as required by the RPC).
+ *
+ * The moved title lands right before the visible title it displaced when
+ * moving up, and right after it when moving down. Hidden titles in between are
+ * never jumped over: «Mover al principio» (`planQueueMove`) exists for #1.
  */
 export function reorderWithSubset(
   fullIds: string[],
@@ -153,14 +157,12 @@ export function reorderWithSubset(
     return fullIds
   }
   const movedId = displayedIds[from]
-  const newDisplayed = moveItem(displayedIds, from, to)
+  const anchorId = displayedIds[to]
   const without = fullIds.filter((id) => id !== movedId)
-  if (to === 0) {
-    return [movedId, ...without]
-  }
-  const previous = newDisplayed[to - 1]
-  const at = without.indexOf(previous)
+  const anchorIndex = without.indexOf(anchorId)
+  if (anchorIndex === -1) return fullIds
+  const insertAt = to < from ? anchorIndex : anchorIndex + 1
   const next = [...without]
-  next.splice(at + 1, 0, movedId)
+  next.splice(insertAt, 0, movedId)
   return next
 }

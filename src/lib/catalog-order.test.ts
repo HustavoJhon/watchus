@@ -175,14 +175,24 @@ describe('reorderWithSubset', () => {
     ])
   })
 
-  it('moves an item to the first visible slot', () => {
-    // Displayed: ['b', 'c', 'd']. Move d to index 0.
+  it('moves an item to the first visible slot without jumping hidden ones', () => {
+    // Displayed: ['b', 'c', 'd']; 'a' is hidden at #1 and stays there.
     expect(reorderWithSubset(full, ['b', 'c', 'd'], 2, 0)).toEqual([
-      'd',
       'a',
+      'd',
       'b',
       'c',
     ])
+  })
+
+  it('matches a plain move when nothing is hidden (drag & drop)', () => {
+    for (let from = 0; from < full.length; from++) {
+      for (let to = 0; to < full.length; to++) {
+        expect(reorderWithSubset(full, full, from, to)).toEqual(
+          moveItem(full, from, to),
+        )
+      }
+    }
   })
 
   it('is a no-op when nothing changes', () => {
