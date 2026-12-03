@@ -4,8 +4,11 @@ import {
   applyEpisodeChange,
   episodeLabel,
   indexProgress,
+  isEpisodeAired,
   ownProgress,
+  progressText,
   seriesProgress,
+  withEpisodes,
 } from '@/lib/episode-progress'
 import type { ProgressSeasonRow, WatchedBySeason } from '@/lib/episode-progress'
 import type { SeasonSummary } from '@/lib/tmdb/details'
@@ -249,5 +252,56 @@ describe('applyEpisodeChange (optimistic)', () => {
 describe('episodeLabel', () => {
   it('reads as season and episode', () => {
     expect(episodeLabel({ seasonNumber: 2, episodeNumber: 5 })).toBe('T2 · E5')
+  })
+})
+
+describe('isEpisodeAired', () => {
+  const last = { seasonNumber: 2, episodeNumber: 3, airDate: null }
+  it('follows the last aired episode for regular seasons', () => {
+    const ep = (s: number, e: number) => ({
+      seasonNumber: s,
+      episodeNumber: e,
+      airDate: '2099-01-01',
+    })
+    expect(isEpisodeAired(ep(1, 10), last, '2026-01-01')).toBe(true)
+    expect(isEpisodeAired(ep(2, 3), last, '2026-01-01')).toBe(true)
+    expect(isEpisodeAired(ep(2, 4), last, '2026-01-01')).toBe(false)
+  })
+
+  it('uses the air date for specials and unknown pointers', () => {
+    const special = { seasonNumber: 0, episodeNumber: 1, airDate: '2025-01-01' }
+    expect(isEpisodeAired(special, last, '2026-01-01')).toBe(true)
+    expect(
+      isEpisodeAired({ ...special, airDate: null }, null, '2026-01-01'),
+    ).toBe(false)
+  })
+})
+
+describe('withEpisodes', () => {
+  it('returns a changed copy and leaves the original alone', () => {
+    const original = watched({ 1: [1] })
+    const next = withEpisodes(
+      original,
+      [{ id: 2, season: 1, episode: 2 }],
+      true,
+    )
+    expect([...(next.get(1) ?? [])]).toEqual([1, 2])
+    expect([...(original.get(1) ?? [])]).toEqual([1])
+  })
+})
+
+describe('progressText', () => {
+  it('describes each state', () => {
+    expect(progressText(seriesProgress(ended, watched({ 1: [1, 2, 3] })))).toBe(
+      '3 de 5 · sigue T2 · E1',
+    )
+    expect(
+      progressText(seriesProgress(ended, watched({ 1: [1, 2, 3], 2: [1, 2] }))),
+    ).toBe('Completa · 5 episodios')
+    expect(
+      progressText(
+        seriesProgress({ ...ended, seasons: [], lastAired: null }, null),
+      ),
+    ).toBe('Aún sin episodios emitidos')
   })
 })

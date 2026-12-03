@@ -267,11 +267,7 @@ function TitleDetailPage() {
           </div>
 
           {detail && item.title.media_type === 'tv' ? (
-            <EpisodesSection
-              titleId={localTitleId}
-              tmdbId={item.title.tmdb_id}
-              seasons={detail.seasons}
-            />
+            <EpisodesSection item={item} series={detail} />
           ) : null}
 
           {detail ? (

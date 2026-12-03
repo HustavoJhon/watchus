@@ -192,12 +192,9 @@ export function seriesProgress(
     }
   }
 
-  let next: EpisodeRef | null = null
-  if (furthest) {
-    next = episodeAfter(seasons, furthest) ?? firstGap
-  } else {
-    next = firstGap
-  }
+  const next = furthest
+    ? (episodeAfter(seasons, furthest) ?? firstGap)
+    : firstGap
 
   const complete = total > 0 && count === total
   return {
@@ -318,4 +315,58 @@ export function applyEpisodeChange(
     }
   }
   return next.filter((row) => !mine(row) || (row.episodes?.length ?? 0) > 0)
+}
+
+/**
+ * Whether an episode has aired, so it can be marked. Regular episodes follow
+ * TMDB's last aired episode when known; specials and series without that
+ * pointer follow the episode's own air date.
+ */
+export function isEpisodeAired(
+  episode: {
+    seasonNumber: number
+    episodeNumber: number
+    airDate: string | null
+  },
+  lastAired: EpisodePointer | null,
+  today: string = todayIso(),
+): boolean {
+  if (lastAired && episode.seasonNumber >= 1) {
+    return (
+      episode.seasonNumber < lastAired.seasonNumber ||
+      (episode.seasonNumber === lastAired.seasonNumber &&
+        episode.episodeNumber <= lastAired.episodeNumber)
+    )
+  }
+  return episode.airDate != null && episode.airDate <= today
+}
+
+/** A copy of `watched` with some episodes added or removed. */
+export function withEpisodes(
+  watched: WatchedBySeason | null,
+  episodes: EpisodeInput[],
+  add: boolean,
+): WatchedBySeason {
+  const next: WatchedBySeason = new Map(
+    [...(watched ?? new Map<number, Set<number>>())].map(([season, set]) => [
+      season,
+      new Set(set),
+    ]),
+  )
+  for (const { season, episode } of episodes) {
+    const set = next.get(season) ?? new Set<number>()
+    if (add) set.add(episode)
+    else set.delete(episode)
+    next.set(season, set)
+  }
+  return next
+}
+
+/** «12 de 30 · sigue T2 · E3», «Al día · 30 episodios», «Completa · …». */
+export function progressText(progress: SeriesProgress): string {
+  if (progress.total === 0) return 'Aún sin episodios emitidos'
+  if (progress.upToDate) return `Al día · ${progress.total} episodios`
+  if (progress.complete) return `Completa · ${progress.total} episodios`
+  const base = `${progress.watched} de ${progress.total}`
+  return progress.next ? `${base} · sigue ${episodeLabel(progress.next)}` : base
 }
