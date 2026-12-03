@@ -86,3 +86,36 @@ export function watchlistCountLabel(count: number): string {
 export function watchlistScopeLabel(scope: WatchlistScope): string {
   return scope === 'shared' ? 'Para el hogar' : 'Solo para mí'
 }
+
+/** One «send to queue» action offered for a title. */
+export interface QueueSendOption {
+  scope: WatchlistScope
+  label: string
+}
+
+/**
+ * Queues a title can still be sent to, with a label that says what will happen
+ * to the viewer's own state, so nothing changes silently:
+ *   - not in the catalog / no own status: «Añadir a …»
+ *   - pending in the other queue:          «Mover a …»
+ *   - currently watching:                  «Pasar a …» (stops «Viendo»)
+ *   - already watched:                     «Ver otra vez en …» (the rating and
+ *                                          review stay; it leaves «Vistos»)
+ * Queues the title is already in are not offered. `null` = not in the catalog.
+ */
+export function queueSendOptions(item: CatalogItem | null): QueueSendOption[] {
+  return WATCHLIST_SCOPES.flatMap((scope) => {
+    const target = watchlistScopeLabel(scope)
+    if (!item) return [{ scope, label: `Añadir a ${target}` }]
+    if (isPendingInScope(item, scope)) return []
+    const label =
+      item.ownStatus === 'watched'
+        ? `Ver otra vez en ${target}`
+        : item.ownStatus === 'watching'
+          ? `Pasar a ${target}`
+          : item.ownStatus === 'watchlist'
+            ? `Mover a ${target}`
+            : `Añadir a ${target}`
+    return [{ scope, label }]
+  })
+}
