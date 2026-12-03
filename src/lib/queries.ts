@@ -34,6 +34,14 @@ import type { StatusOptions, WatchScope, WatchStatus } from '@/lib/catalog'
 import type { CatalogItem } from '@/lib/catalog'
 import { applyStatusChange } from '@/lib/watchlist'
 import {
+  applyEpisodeChange,
+  getProgressSeasons,
+  indexProgress,
+  setEpisodesWatched,
+} from '@/lib/episode-progress'
+import type { EpisodeInput, ProgressSeasonRow } from '@/lib/episode-progress'
+import { fetchSeriesSummary } from '@/lib/tmdb/details'
+import {
   applyOptimisticPositions,
   applyPendingOrder,
   attachWatchlistOrder,
@@ -64,6 +72,13 @@ export const queryKeys = {
   householdProfiles: (householdId: string | undefined) =>
     ['household_profiles', householdId] as const,
   catalog: (userId: string) => ['catalog', userId] as const,
+  /**
+   * Under the catalog key on purpose: the Realtime subscription that refreshes
+   * the catalog when the partner changes something in Hogar refreshes this too.
+   */
+  episodeProgress: (userId: string) =>
+    ['catalog', userId, 'episode_progress'] as const,
+  seriesSummary: (tmdbId: number) => ['tmdb_series', tmdbId] as const,
   reviewForTitle: (titleId: string) => ['reviews', 'title', titleId] as const,
   reviews: () => ['reviews'] as const,
   episodeRatings: (titleId: string) =>
@@ -738,4 +753,117 @@ function useReorderPersonalMutation(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
   return useReorderQueueMutation(userId, queryClient, 'personal')
+}
+
+/**
+ * Episode progress the viewer can read (theirs, and the partner's Hogar),
+ * indexed by title. One request for the whole catalog.
+ */
+export function useEpisodeProgress(user?: User | null) {
+  const userId = user?.id
+  return useQuery({
+    queryKey: queryKeys.episodeProgress(userId ?? ''),
+    queryFn: getProgressSeasons,
+    enabled: Boolean(userId),
+    select: (rows: ProgressSeasonRow[]) => indexProgress(rows, userId ?? ''),
+  })
+}
+
+/**
+ * Seasons and air state of a series (TMDB, cached for an hour): enough to turn
+ * watched episodes into a percentage and a next episode on a card.
+ */
+export function useSeriesSummary(tmdbId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.seriesSummary(tmdbId ?? 0),
+    queryFn: () => fetchSeriesSummary(tmdbId!),
+    enabled: enabled && tmdbId != null,
+    staleTime: 60 * 60 * 1000,
+    gcTime: 2 * 60 * 60 * 1000,
+  })
+}
+
+export interface EpisodeMarkVariables {
+  titleId: string
+  scope: WatchScope
+  episodes: EpisodeInput[]
+  watched: boolean
+  /** Also mark the title watched («marcar toda la serie»). */
+  finish?: boolean
+}
+
+/**
+ * Marks or unmarks the viewer's own episodes. Optimistic on both the progress
+ * and the card status (a pending title starts «Viendo» with its first episode);
+ * everything rolls back if the server refuses.
+ */
+export function useEpisodeProgressMutation(user?: User | null) {
+  const queryClient = useQueryClient()
+  const userId = user?.id ?? ''
+  return useMutation({
+    mutationFn: ({
+      titleId,
+      scope,
+      episodes,
+      watched,
+      finish,
+    }: EpisodeMarkVariables) =>
+      setEpisodesWatched(titleId, scope, episodes, watched, finish),
+    onMutate: async ({ titleId, scope, episodes, watched, finish }) => {
+      const progressKey = queryKeys.episodeProgress(userId)
+      const catalogKey = queryKeys.catalog(userId)
+      await queryClient.cancelQueries({ queryKey: catalogKey })
+      const previousProgress =
+        queryClient.getQueryData<ProgressSeasonRow[]>(progressKey)
+      const previousCatalog =
+        queryClient.getQueryData<CatalogItem[]>(catalogKey)
+
+      if (previousProgress) {
+        queryClient.setQueryData(
+          progressKey,
+          applyEpisodeChange(
+            previousProgress,
+            userId,
+            titleId,
+            scope,
+            episodes,
+            watched,
+          ),
+        )
+      }
+      if (previousCatalog && watched) {
+        const item = previousCatalog.find((entry) => entry.title.id === titleId)
+        const current = scope === 'shared' ? item?.ownShared : item?.ownPersonal
+        if (finish) {
+          queryClient.setQueryData(
+            catalogKey,
+            applyStatusChange(previousCatalog, titleId, scope, 'watched'),
+          )
+        } else if (current?.status === 'watchlist') {
+          queryClient.setQueryData(
+            catalogKey,
+            applyStatusChange(previousCatalog, titleId, scope, 'watching'),
+          )
+        }
+      }
+      return { previousProgress, previousCatalog }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousProgress) {
+        queryClient.setQueryData(
+          queryKeys.episodeProgress(userId),
+          context.previousProgress,
+        )
+      }
+      if (context?.previousCatalog) {
+        queryClient.setQueryData(
+          queryKeys.catalog(userId),
+          context.previousCatalog,
+        )
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] })
+    },
+  })
 }
