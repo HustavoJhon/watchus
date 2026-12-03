@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { SearchIcon, XIcon } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { Recommendations } from '@/components/recommendations'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   LocalSearchResults,
   TmdbSearchResults,
@@ -134,11 +136,20 @@ function SearchPage() {
       </form>
 
       {!input.trim() ? (
-        <p className="rounded-lg bg-muted/40 p-8 text-center text-sm text-muted-foreground">
-          Escribe el nombre de una película o serie. Verás primero lo que ya
-          tenéis en el catálogo y debajo los resultados de TMDB, desde donde
-          puedes añadirlo a Hogar o a Para mí.
-        </p>
+        <>
+          <p className="text-sm text-muted-foreground">
+            Escribe el nombre de una película o serie: verás primero lo que ya
+            tenéis y debajo los resultados de TMDB.
+          </p>
+          {catalogQuery.data ? (
+            <Recommendations
+              items={items}
+              initialMediaType={mediaType === 'tv' ? 'tv' : 'movie'}
+            />
+          ) : catalogQuery.isError ? null : (
+            <Skeleton className="h-64 w-full rounded-lg" />
+          )}
+        </>
       ) : (
         <>
           <LocalSearchResults

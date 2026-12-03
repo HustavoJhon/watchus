@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -41,6 +42,9 @@ import {
 } from '@/lib/episode-progress'
 import type { EpisodeInput, ProgressSeasonRow } from '@/lib/episode-progress'
 import { fetchSeriesSummary } from '@/lib/tmdb/details'
+import { fetchRecommendationRound } from '@/lib/recommendations'
+import type { RecommendationContext, Seed } from '@/lib/recommendations'
+import type { TmdbMediaType } from '@/lib/tmdb/types'
 import {
   applyOptimisticPositions,
   applyPendingOrder,
@@ -79,6 +83,12 @@ export const queryKeys = {
   episodeProgress: (userId: string) =>
     ['catalog', userId, 'episode_progress'] as const,
   seriesSummary: (tmdbId: number) => ['tmdb_series', tmdbId] as const,
+  recommendations: (
+    userId: string,
+    context: RecommendationContext,
+    mediaType: TmdbMediaType,
+    firstRound: number,
+  ) => ['recommendations', userId, context, mediaType, firstRound] as const,
   reviewForTitle: (titleId: string) => ['reviews', 'title', titleId] as const,
   reviews: () => ['reviews'] as const,
   episodeRatings: (titleId: string) =>
@@ -865,5 +875,48 @@ export function useEpisodeProgressMutation(user?: User | null) {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['catalog'] })
     },
+  })
+}
+
+/** How many rounds «Ver más» can chain before asking for «Otras sugerencias». */
+const MAX_ROUNDS = 6
+
+/**
+ * Suggestions for one context and media type, one TMDB round per page. The
+ * seeds and the exclusions are read when a round is fetched rather than being
+ * part of the key: adding a suggestion to a list must not reshuffle what is on
+ * screen (the added title just disappears, see `visibleSuggestions`).
+ * `firstRound` changes with «Otras sugerencias», which starts from new seeds.
+ */
+export function useRecommendations(options: {
+  user?: User | null
+  context: RecommendationContext
+  mediaType: TmdbMediaType
+  firstRound: number
+  seeds: () => Seed[]
+  excluded: () => ReadonlySet<string>
+  enabled: boolean
+}) {
+  const userId = options.user?.id ?? ''
+  return useInfiniteQuery({
+    queryKey: queryKeys.recommendations(
+      userId,
+      options.context,
+      options.mediaType,
+      options.firstRound,
+    ),
+    queryFn: ({ pageParam }) =>
+      fetchRecommendationRound(
+        options.seeds(),
+        options.mediaType,
+        pageParam,
+        options.excluded(),
+      ),
+    initialPageParam: options.firstRound,
+    getNextPageParam: (_last, pages, lastParam) =>
+      pages.length < MAX_ROUNDS ? lastParam + 1 : undefined,
+    enabled: options.enabled && Boolean(userId),
+    staleTime: 30 * 60 * 1000,
+    retry: 1,
   })
 }
