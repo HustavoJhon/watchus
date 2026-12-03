@@ -9,6 +9,44 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      episode_progress: {
+        Row: {
+          episode_number: number
+          scope: Database['public']['Enums']['watch_scope']
+          season_number: number
+          title_id: string
+          tmdb_episode_id: number
+          user_id: string
+          watched_at: string
+        }
+        Insert: {
+          episode_number: number
+          scope: Database['public']['Enums']['watch_scope']
+          season_number: number
+          title_id: string
+          tmdb_episode_id: number
+          user_id: string
+          watched_at?: string
+        }
+        Update: {
+          episode_number?: number
+          scope?: Database['public']['Enums']['watch_scope']
+          season_number?: number
+          title_id?: string
+          tmdb_episode_id?: number
+          user_id?: string
+          watched_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'episode_progress_user_id_title_id_scope_fkey'
+            columns: ['user_id', 'title_id', 'scope']
+            isOneToOne: false
+            referencedRelation: 'watch_progress'
+            referencedColumns: ['user_id', 'title_id', 'scope']
+          },
+        ]
+      }
       episode_ratings: {
         Row: {
           created_at: string
@@ -373,7 +411,17 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      episode_progress_seasons: {
+        Row: {
+          episodes: number[] | null
+          last_watched_at: string | null
+          scope: Database['public']['Enums']['watch_scope'] | null
+          season_number: number | null
+          title_id: string | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       accept_invitation_code: {
@@ -477,6 +525,16 @@ export type Database = {
       }
       reorder_personal_watchlist: {
         Args: { p_ordered_title_ids: string[] }
+        Returns: undefined
+      }
+      set_episodes_watched: {
+        Args: {
+          p_episodes: Json
+          p_finish?: boolean
+          p_scope: Database['public']['Enums']['watch_scope']
+          p_title_id: string
+          p_watched: boolean
+        }
         Returns: undefined
       }
       set_title_status: {
