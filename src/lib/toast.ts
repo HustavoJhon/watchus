@@ -4,6 +4,8 @@ export interface ToastOptions {
   variant?: 'default' | 'destructive'
   /** Milliseconds before the toast disappears. 0 keeps it until dismissed. */
   duration?: number
+  /** One button inside the toast (e.g. «Deshacer»); it closes the toast. */
+  action?: { label: string; onClick: () => void }
 }
 
 export interface ToastItem extends ToastOptions {

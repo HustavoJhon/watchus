@@ -8,7 +8,7 @@ export function Toaster() {
 
   return (
     <ToastPrimitive.Provider swipeDirection="right" duration={3500}>
-      {items.map(({ id, title, description, variant }) => (
+      {items.map(({ id, title, description, variant, action }) => (
         <ToastPrimitive.Root
           key={id}
           onOpenChange={(open) => {
@@ -35,6 +35,18 @@ export function Toaster() {
               </ToastPrimitive.Description>
             ) : null}
           </div>
+          {action ? (
+            <ToastPrimitive.Action
+              altText={action.label}
+              onClick={() => {
+                action.onClick()
+                dismissToast(id)
+              }}
+              className="ml-auto shrink-0 self-center rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {action.label}
+            </ToastPrimitive.Action>
+          ) : null}
         </ToastPrimitive.Root>
       ))}
       <ToastPrimitive.Viewport className="fixed right-0 bottom-16 z-[60] flex w-full max-w-sm flex-col-reverse gap-2 p-4 sm:right-4 sm:bottom-4" />
