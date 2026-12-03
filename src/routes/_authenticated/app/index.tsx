@@ -7,7 +7,14 @@ import { TitleCard, statusLabel } from '@/components/catalog'
 import { StatsOverview } from '@/components/stats-overview'
 import { WatchTonight } from '@/components/watch-tonight'
 import { useAuth } from '@/lib/auth'
-import { useAllReviews, useCatalog, useHouseholdContext } from '@/lib/queries'
+import {
+  useAllReviews,
+  useCatalog,
+  useEpisodeProgress,
+  useHouseholdContext,
+} from '@/lib/queries'
+import { continueWatching, uniqueTitles } from '@/lib/continue-watching'
+import { ListCardMeta } from '@/components/list-card-meta'
 import type { CatalogItem } from '@/lib/catalog'
 import type { ReviewRow } from '@/lib/reviews'
 import { listSearch } from '@/lib/lists'
@@ -85,7 +92,10 @@ function DashboardPage() {
   // Both queues: what the household has pending plus what only the viewer has
   // pending. They are separate lists, but the dashboard shows them together.
   const sections = watchlistSections(items)
-  const pending = [...sections.shared, ...sections.personal]
+  // A title can be in both lists: shown once.
+  const pending = uniqueTitles([...sections.shared, ...sections.personal])
+  const progressQuery = useEpisodeProgress(auth.user)
+  const watching = continueWatching(items, progressQuery.data)
 
   const me = members.find((member) => member.id === auth.user?.id)
   const partner = members.find((member) => member.id !== auth.user?.id)
@@ -139,6 +149,22 @@ function DashboardPage() {
 
       {!catalogQuery.isLoading && !catalogQuery.isError ? (
         <>
+          {watching.length > 0 ? (
+            <section className="flex flex-col gap-3">
+              <h2 className="text-base font-semibold">Continuar viendo</h2>
+              <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
+                {watching.slice(0, 10).map(({ item, scope }) => (
+                  <div key={item.title.id} className="w-28 shrink-0 sm:w-32">
+                    <TitleCard
+                      item={item}
+                      meta={<ListCardMeta item={item} scope={scope} />}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           <WatchTonight />
 
           <section className="flex flex-col gap-3">
