@@ -23,3 +23,18 @@ export function formatRelativeTime(iso: string): string {
   if (hours < 24) return `hace ${hours} h`
   return formatShortDate(iso)
 }
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/** A date as the `yyyy-mm-dd` value of an `<input type="date">`, local time. */
+export function toDateInputValue(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** Local calendar day of an ISO timestamp, for a date input (or '' if invalid). */
+export function isoToDateInputValue(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : toDateInputValue(date)
+}
