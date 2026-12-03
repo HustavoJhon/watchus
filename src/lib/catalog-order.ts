@@ -166,3 +166,55 @@ export function reorderWithSubset(
   next.splice(insertAt, 0, movedId)
   return next
 }
+
+/** A position change a user can ask for from a card's context menu. */
+export type QueueMove = 'top' | 'up' | 'down' | 'bottom'
+
+/**
+ * Resolves a queue action into the full new order the reorder RPC expects, or
+ * null when the action would not change anything (so no request is sent).
+ *
+ * `fullIds` is the whole queue in position order; `visibleIds` the subset
+ * currently on screen (a type filter or search may hide some titles).
+ *
+ * - `top` / `bottom` act on the *real* queue: «Mover al principio» means #1
+ *   and «Mover al final» means #N, even when a filter hides the true edges.
+ * - `up` / `down` swap with the neighbour the user can see, which is what a
+ *   person expects when hidden titles sit in between; hidden titles keep their
+ *   relative place (see `reorderWithSubset`).
+ */
+export function planQueueMove(
+  fullIds: string[],
+  visibleIds: string[],
+  titleId: string,
+  move: QueueMove,
+): string[] | null {
+  const fullIndex = fullIds.indexOf(titleId)
+  if (fullIndex === -1) return null
+
+  if (move === 'top' || move === 'bottom') {
+    const target = move === 'top' ? 0 : fullIds.length - 1
+    if (fullIndex === target) return null
+    return moveItem(fullIds, fullIndex, target)
+  }
+
+  const visibleIndex = visibleIds.indexOf(titleId)
+  if (visibleIndex === -1) return null
+  const to = move === 'up' ? visibleIndex - 1 : visibleIndex + 1
+  if (to < 0 || to >= visibleIds.length) return null
+  return reorderWithSubset(fullIds, visibleIds, visibleIndex, to)
+}
+
+/** Which menu actions make sense for a title at a given place in the queue. */
+export function availableQueueMoves(
+  fullIds: string[],
+  visibleIds: string[],
+  titleId: string,
+): Record<QueueMove, boolean> {
+  return {
+    top: planQueueMove(fullIds, visibleIds, titleId, 'top') != null,
+    up: planQueueMove(fullIds, visibleIds, titleId, 'up') != null,
+    down: planQueueMove(fullIds, visibleIds, titleId, 'down') != null,
+    bottom: planQueueMove(fullIds, visibleIds, titleId, 'bottom') != null,
+  }
+}

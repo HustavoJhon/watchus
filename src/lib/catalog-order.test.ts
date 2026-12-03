@@ -3,8 +3,10 @@ import {
   applyOptimisticPositions,
   applyPendingOrder,
   attachWatchlistOrder,
+  availableQueueMoves,
   compareWatchlistPosition,
   moveItem,
+  planQueueMove,
   positionForScope,
   reorderWithSubset,
   sortByWatchlistPosition,
@@ -197,5 +199,96 @@ describe('reorderWithSubset', () => {
 
   it('is a no-op when nothing changes', () => {
     expect(reorderWithSubset(full, ['a', 'c'], 0, 0)).toEqual(full)
+  })
+})
+
+describe('planQueueMove', () => {
+  const full = ['a', 'b', 'c', 'd']
+
+  it('moves a title to #1 without touching the relative order of the rest', () => {
+    expect(planQueueMove(full, full, 'c', 'top')).toEqual(['c', 'a', 'b', 'd'])
+  })
+
+  it('moves a title to the real end of the queue', () => {
+    expect(planQueueMove(full, full, 'b', 'bottom')).toEqual([
+      'a',
+      'c',
+      'd',
+      'b',
+    ])
+  })
+
+  it('moves one position up and down', () => {
+    expect(planQueueMove(full, full, 'c', 'up')).toEqual(['a', 'c', 'b', 'd'])
+    expect(planQueueMove(full, full, 'b', 'down')).toEqual(['a', 'c', 'b', 'd'])
+  })
+
+  it('returns null for moves that change nothing', () => {
+    expect(planQueueMove(full, full, 'a', 'top')).toBeNull()
+    expect(planQueueMove(full, full, 'a', 'up')).toBeNull()
+    expect(planQueueMove(full, full, 'd', 'bottom')).toBeNull()
+    expect(planQueueMove(full, full, 'd', 'down')).toBeNull()
+    expect(planQueueMove(full, full, 'missing', 'top')).toBeNull()
+  })
+
+  it('uses the real edges for top/bottom while a filter hides titles', () => {
+    // Only b and d are visible (e.g. «Películas»).
+    const visible = ['b', 'd']
+    expect(planQueueMove(full, visible, 'd', 'top')).toEqual([
+      'd',
+      'a',
+      'b',
+      'c',
+    ])
+    expect(planQueueMove(full, visible, 'b', 'bottom')).toEqual([
+      'a',
+      'c',
+      'd',
+      'b',
+    ])
+    // b is the first *visible* title but not #1: «Mover al principio» works.
+    expect(planQueueMove(full, visible, 'b', 'top')).toEqual([
+      'b',
+      'a',
+      'c',
+      'd',
+    ])
+  })
+
+  it('swaps with the visible neighbour for up/down under a filter', () => {
+    const visible = ['b', 'd']
+    expect(planQueueMove(full, visible, 'd', 'up')).toEqual([
+      'a',
+      'd',
+      'b',
+      'c',
+    ])
+    expect(planQueueMove(full, visible, 'b', 'up')).toBeNull()
+  })
+
+  it('always returns a permutation of the full queue', () => {
+    for (const id of full) {
+      for (const move of ['top', 'up', 'down', 'bottom'] as const) {
+        const next = planQueueMove(full, full, id, move)
+        if (next) expect([...next].sort()).toEqual([...full].sort())
+      }
+    }
+  })
+})
+
+describe('availableQueueMoves', () => {
+  it('disables the moves that would be no-ops', () => {
+    expect(availableQueueMoves(['a', 'b'], ['a', 'b'], 'a')).toEqual({
+      top: false,
+      up: false,
+      down: true,
+      bottom: true,
+    })
+    expect(availableQueueMoves(['a'], ['a'], 'a')).toEqual({
+      top: false,
+      up: false,
+      down: false,
+      bottom: false,
+    })
   })
 })
