@@ -8,7 +8,13 @@ import {
   watchlistScopeLabel,
   watchlistSections,
 } from '@/lib/watchlist'
-import { makeItem, makePersonalPending, makeSharedPending } from '@/lib/testing'
+import { attachWatchlistOrder } from '@/lib/catalog-order'
+import {
+  makeItem,
+  makePersonalPending,
+  makeSharedPending,
+  makeTitle,
+} from '@/lib/testing'
 
 describe('isInSharedWatchlist', () => {
   it('is true when either member has the title pending as shared', () => {
@@ -116,5 +122,50 @@ describe('watchlistScopeLabel', () => {
   it('labels both queues', () => {
     expect(watchlistScopeLabel('shared')).toBe('Hogar')
     expect(watchlistScopeLabel('personal')).toBe('Solo para mí')
+  })
+})
+
+describe('queue order after attaching both queues', () => {
+  // Regression: the catalog is sorted by the queue attached last (personal),
+  // which used to leak into the household section's order.
+  it('keeps each section in its own position order', () => {
+    const a = makeSharedPending({
+      title: makeTitle({ id: 'a' }),
+      ownAddedAt: '2026-01-03T00:00:00Z',
+    })
+    const b = makeSharedPending({
+      title: makeTitle({ id: 'b' }),
+      ownAddedAt: '2026-01-02T00:00:00Z',
+    })
+    const c = makeSharedPending({
+      title: makeTitle({ id: 'c' }),
+      ownAddedAt: '2026-01-01T00:00:00Z',
+    })
+    const p1 = makePersonalPending({ title: makeTitle({ id: 'p1' }) })
+    const p2 = makePersonalPending({ title: makeTitle({ id: 'p2' }) })
+
+    const withShared = attachWatchlistOrder(
+      [a, b, c, p1, p2],
+      [
+        { title_id: 'b', position: 1 },
+        { title_id: 'a', position: 2 },
+        { title_id: 'c', position: 3 },
+      ],
+      'shared',
+    )
+    const both = attachWatchlistOrder(
+      withShared,
+      [
+        { title_id: 'p2', position: 1 },
+        { title_id: 'p1', position: 2 },
+      ],
+      'personal',
+    )
+
+    const sections = watchlistSections(both)
+    expect(sections.shared.map((i) => i.title.id)).toEqual(['b', 'a', 'c'])
+    expect(sections.shared.map((i) => i.sharedPosition)).toEqual([1, 2, 3])
+    expect(sections.personal.map((i) => i.title.id)).toEqual(['p2', 'p1'])
+    expect(sections.personal.map((i) => i.personalPosition)).toEqual([1, 2])
   })
 })

@@ -1,3 +1,4 @@
+import { addedAtOf } from '@/lib/catalog'
 import type { CatalogItem } from '@/lib/catalog'
 import type { WatchlistScope } from '@/lib/watchlist'
 
@@ -13,8 +14,9 @@ export function positionForScope(
 }
 
 /**
- * Orders a pending list by its queue position. Titles without a position fall
- * back to the default catalog order (newest created first).
+ * Orders a pending list by its queue position. Titles without a position go
+ * after every positioned one, oldest incorporation first, which mirrors what
+ * the server does when it appends a new pending title at max(position)+1.
  *
  * The server keeps each queue gap-free 1..N and holds exactly one row per
  * pending title, so the fallback is only a safety net for a title that is
@@ -31,7 +33,7 @@ export function compareWatchlistPosition(
   if (pa != null) return -1
   if (pb != null) return 1
   return (
-    b.title.created_at.localeCompare(a.title.created_at) ||
+    addedAtOf(a).localeCompare(addedAtOf(b)) ||
     a.title.id.localeCompare(b.title.id)
   )
 }

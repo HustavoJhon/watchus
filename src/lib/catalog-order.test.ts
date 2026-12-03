@@ -29,17 +29,24 @@ describe('compareWatchlistPosition', () => {
     expect(positionForScope(item, 'personal')).toBe(7)
   })
 
-  it('keeps created_at desc as tie-break when no position exists', () => {
-    const a = makeItem({ sharedPosition: null })
-    const b = makeItem({ sharedPosition: null })
-    const sorted = [a, b].sort((x, y) =>
+  it('puts unpositioned titles last, oldest incorporation first', () => {
+    const newer = makeItem({
+      sharedPosition: null,
+      ownAddedAt: '2026-12-02T00:00:00Z',
+    })
+    const older = makeItem({
+      sharedPosition: null,
+      ownAddedAt: '2026-11-01T00:00:00Z',
+    })
+    const first = makeItem({ sharedPosition: 1 })
+    const sorted = [newer, first, older].sort((x, y) =>
       compareWatchlistPosition(x, y, 'shared'),
     )
-    expect(sorted[0].title.id).toBe(
-      [a, b].sort((x, y) =>
-        y.title.created_at.localeCompare(x.title.created_at),
-      )[0].title.id,
-    )
+    expect(sorted.map((i) => i.title.id)).toEqual([
+      first.title.id,
+      older.title.id,
+      newer.title.id,
+    ])
   })
 })
 

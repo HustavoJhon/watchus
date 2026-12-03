@@ -1,4 +1,5 @@
 import type { CatalogItem, WatchScope } from '@/lib/catalog'
+import { sortByWatchlistPosition } from '@/lib/catalog-order'
 
 /**
  * Which pending queue the viewer is looking at.
@@ -45,12 +46,22 @@ export function isPendingInScope(
     : isInPersonalWatchlist(item)
 }
 
-/** Titles pending in the given queue, in that queue's order (catalog-order.ts). */
+/**
+ * Titles pending in the given queue, sorted by *that* queue's position.
+ *
+ * The catalog array can only carry one order at a time, and it is sorted by
+ * whichever queue was attached last; filtering it without re-sorting showed the
+ * household queue in the personal queue's fallback order (and sent that order
+ * to the reorder RPC as the base list).
+ */
 export function pendingInScope(
   items: CatalogItem[],
   scope: WatchlistScope,
 ): CatalogItem[] {
-  return items.filter((item) => isPendingInScope(item, scope))
+  return sortByWatchlistPosition(
+    items.filter((item) => isPendingInScope(item, scope)),
+    scope,
+  )
 }
 
 /** Both queues at once, in the order the viewer sees them. */

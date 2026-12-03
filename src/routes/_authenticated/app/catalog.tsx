@@ -23,7 +23,7 @@ import {
 } from '@/lib/catalog-filter'
 import { reorderWithSubset } from '@/lib/catalog-order'
 import {
-  isPendingInScope,
+  pendingInScope,
   watchlistCountLabel,
   watchlistScopeLabel,
   watchlistSections,
@@ -150,9 +150,7 @@ function CatalogPage() {
 
   /** Titles of one queue that survive the active filters, in display order. */
   function visibleIdsInScope(scope: WatchlistScope): string[] {
-    return filtered
-      .filter((item) => isPendingInScope(item, scope))
-      .map((item) => item.title.id)
+    return pendingInScope(filtered, scope).map((item) => item.title.id)
   }
 
   const emptyDescription = [] as string[]
@@ -305,9 +303,7 @@ function CatalogPage() {
           // they are separate lists with independent positions.
           <div className="flex flex-col gap-6">
             {(['shared', 'personal'] as const).map((scope) => {
-              const visible = filtered.filter((item) =>
-                isPendingInScope(item, scope),
-              )
+              const visible = pendingInScope(filtered, scope)
               if (visible.length === 0) return null
               return (
                 <section key={scope} className="flex flex-col gap-2">
@@ -328,13 +324,13 @@ function CatalogPage() {
           </div>
         ) : filters.scope === 'shared' ? (
           <ReorderBoard
-            items={filtered}
+            items={pendingInScope(filtered, 'shared')}
             scope="shared"
             onMove={(from, to) => reorderQueue('shared', from, to)}
           />
         ) : (
           <ReorderBoard
-            items={filtered}
+            items={pendingInScope(filtered, 'personal')}
             scope="personal"
             onMove={(from, to) => reorderQueue('personal', from, to)}
           />
