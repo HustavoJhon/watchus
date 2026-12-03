@@ -43,3 +43,23 @@ export function isMissingColumnError(error: unknown, column?: string): boolean {
   }
   return column ? message.includes(column) : true
 }
+
+/**
+ * PostgREST could not find an RPC with the arguments sent: the database still
+ * has an older signature of the function (e.g. before an optional argument was
+ * added). Postgres reports the same situation as 42883.
+ */
+export function isMissingFunctionError(error: unknown, fn?: string): boolean {
+  const value = asErrorLike(error)
+  if (!value) return false
+  const message = value.message ?? ''
+  if (value.code === 'PGRST202' || value.code === '42883') {
+    return fn ? message.includes(fn) || message === '' : true
+  }
+  if (
+    !/could not find the function|function .* does not exist/i.test(message)
+  ) {
+    return false
+  }
+  return fn ? message.includes(fn) : true
+}

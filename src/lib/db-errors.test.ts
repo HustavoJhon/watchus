@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isMissingColumnError, isMissingTableError } from '@/lib/db-errors'
+import {
+  isMissingColumnError,
+  isMissingFunctionError,
+  isMissingTableError,
+} from '@/lib/db-errors'
 
 describe('isMissingTableError', () => {
   it('recognizes a PostgREST schema-cache miss', () => {
@@ -69,5 +73,37 @@ describe('isMissingColumnError', () => {
         message: 'duplicate key value violates unique constraint',
       }),
     ).toBe(false)
+  })
+})
+
+describe('isMissingFunctionError', () => {
+  it('recognizes an RPC signature the database does not have yet', () => {
+    expect(
+      isMissingFunctionError(
+        {
+          code: 'PGRST202',
+          message:
+            'Could not find the function public.get_or_create_title(p_backdrop_path, p_genres, p_media_type, p_original_title, p_overview, p_poster_path, p_title, p_tmdb_id, p_year) in the schema cache',
+        },
+        'get_or_create_title',
+      ),
+    ).toBe(true)
+  })
+
+  it('ignores other functions and unrelated errors', () => {
+    expect(
+      isMissingFunctionError(
+        {
+          code: 'PGRST202',
+          message:
+            'Could not find the function public.other() in the schema cache',
+        },
+        'get_or_create_title',
+      ),
+    ).toBe(false)
+    expect(
+      isMissingFunctionError({ code: '42501', message: 'permission denied' }),
+    ).toBe(false)
+    expect(isMissingFunctionError(null)).toBe(false)
   })
 })

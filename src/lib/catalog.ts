@@ -1,4 +1,4 @@
-import { isMissingColumnError } from '@/lib/db-errors'
+import { isMissingColumnError, isMissingFunctionError } from '@/lib/db-errors'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import type { TitleCandidate } from '@/lib/tmdb/mapper'
@@ -176,6 +176,39 @@ export function getCatalogWithoutScopes() {
 }
 
 /**
+ * Race-safe get-or-create of the shared title row. Sends the original title
+ * when TMDB has one, so the local search can find it later; a database without
+ * that migration still has the 8-argument function, so retry without it rather
+ * than failing the add.
+ */
+async function getOrCreateTitle(candidate: TitleCandidate) {
+  const args = {
+    p_tmdb_id: candidate.tmdbId,
+    p_media_type: candidate.mediaType,
+    p_title: candidate.title,
+    p_year: candidate.year as number,
+    p_overview: candidate.overview,
+    p_poster_path: candidate.posterPath as string,
+    p_backdrop_path: candidate.backdropPath as string,
+    p_genres: candidate.genres,
+  }
+  if (!candidate.originalTitle) {
+    return supabase.rpc('get_or_create_title', args)
+  }
+  const result = await supabase.rpc('get_or_create_title', {
+    ...args,
+    p_original_title: candidate.originalTitle,
+  })
+  if (
+    result.error &&
+    isMissingFunctionError(result.error, 'get_or_create_title')
+  ) {
+    return supabase.rpc('get_or_create_title', args)
+  }
+  return result
+}
+
+/**
  * Adds a title to the shared catalog (race-safe get-or-create) and drops it
  * into one of the caller's pending queues. Returns the canonical local title
  * row; a title that already exists is reused, never duplicated.
@@ -193,19 +226,7 @@ export async function addTitleToCatalog(
   userId: string,
   scope: WatchScope = 'shared',
 ): Promise<TitleRow> {
-  const { data: title, error: rpcError } = await supabase.rpc(
-    'get_or_create_title',
-    {
-      p_tmdb_id: candidate.tmdbId,
-      p_media_type: candidate.mediaType,
-      p_title: candidate.title,
-      p_year: candidate.year as number,
-      p_overview: candidate.overview,
-      p_poster_path: candidate.posterPath as string,
-      p_backdrop_path: candidate.backdropPath as string,
-      p_genres: candidate.genres,
-    },
-  )
+  const { data: title, error: rpcError } = await getOrCreateTitle(candidate)
   if (rpcError) throw rpcError
   if (!title) throw new Error('TMDB no devolvió un título válido.')
 
