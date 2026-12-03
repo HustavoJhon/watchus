@@ -10,6 +10,8 @@ import {
   InfoIcon,
   ListPlusIcon,
   PlayIcon,
+  RotateCcwIcon,
+  XIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,7 +24,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { CatalogItem, WatchStatus } from '@/lib/catalog'
 import type { QueueMove } from '@/lib/catalog-order'
-import { queueSendOptions, watchlistScopeLabel } from '@/lib/watchlist'
+import {
+  listStatusOf,
+  queueSendOptions,
+  watchlistScopeLabel,
+} from '@/lib/watchlist'
 import type { WatchlistScope } from '@/lib/watchlist'
 import { cn } from '@/lib/utils'
 
@@ -88,6 +94,7 @@ export function QueueActionsMenu({
   onMove,
   onSendTo,
   onSetStatus,
+  onRemove,
 }: {
   item: CatalogItem
   scope: WatchlistScope
@@ -96,12 +103,13 @@ export function QueueActionsMenu({
   onMove: (move: QueueMove) => void
   onSendTo: (scope: WatchlistScope) => void
   onSetStatus: (status: WatchStatus) => void
+  onRemove: () => void
 }) {
   const sendOptions = queueSendOptions(item)
-  // Progress only applies to the viewer's own pending row in this queue; a
-  // title that only the partner queued is theirs to mark.
-  const ownPendingHere =
-    item.ownStatus === 'watchlist' && (item.ownScope ?? 'shared') === scope
+  // The viewer's own status in this list. In Hogar the partner may still be
+  // watching a title the viewer already finished: it stays, and the viewer can
+  // only undo their own part.
+  const status = listStatusOf(item, scope)
   return (
     <DropdownMenu>
       <MenuTrigger label={`Acciones para ${item.title.title}`} />
@@ -130,25 +138,38 @@ export function QueueActionsMenu({
             {option.label}
           </DropdownMenuItem>
         ))}
-        {ownPendingHere ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabled={disabled}
-              onSelect={() => onSetStatus('watching')}
-            >
-              <PlayIcon />
-              Empezar a ver
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={disabled}
-              onSelect={() => onSetStatus('watched')}
-            >
-              <CheckIcon />
-              Marcar como visto
-            </DropdownMenuItem>
-          </>
+        <DropdownMenuSeparator />
+        {status === 'watchlist' ? (
+          <DropdownMenuItem
+            disabled={disabled}
+            onSelect={() => onSetStatus('watching')}
+          >
+            <PlayIcon />
+            Empezar a ver
+          </DropdownMenuItem>
         ) : null}
+        {status !== 'watched' ? (
+          <DropdownMenuItem
+            disabled={disabled}
+            onSelect={() => onSetStatus('watched')}
+          >
+            <CheckIcon />
+            Marcar como visto
+          </DropdownMenuItem>
+        ) : null}
+        {status === 'watching' || status === 'watched' ? (
+          <DropdownMenuItem
+            disabled={disabled}
+            onSelect={() => onSetStatus('watchlist')}
+          >
+            <RotateCcwIcon />
+            Volver a pendiente
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem disabled={disabled} onSelect={onRemove}>
+          <XIcon />
+          Quitar de {watchlistScopeLabel(scope)}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DetailItem item={item} />
       </DropdownMenuContent>

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   addedAtOf,
+  attachParticipations,
   buildCatalog,
-  pendingRow,
+  ownParticipation,
   watchedByBoth,
 } from '@/lib/catalog'
+import { makeItem, makeTitle } from '@/lib/testing'
 import type { CatalogItem } from '@/lib/catalog'
 import type { TitleRow } from '@/lib/catalog'
 
@@ -165,6 +167,9 @@ describe('watchedByBoth', () => {
       partnerAddedAt: null,
       sharedPosition: null,
       personalPosition: null,
+      ownShared: null,
+      ownPersonal: null,
+      partnerShared: null,
     }
     expect(watchedByBoth(base)).toBe(true)
     expect(watchedByBoth({ ...base, partnerStatus: 'watchlist' })).toBe(false)
@@ -197,30 +202,53 @@ describe('addedAtOf', () => {
   })
 })
 
-describe('pendingRow', () => {
-  it('omits the default shared scope on a new row (schema-lag safe)', () => {
-    expect(pendingRow('u', 't', 'shared', { explicitScope: false })).toEqual({
-      user_id: 'u',
-      title_id: 't',
-      watch_status: 'watchlist',
-    })
+describe('attachParticipations', () => {
+  const me = 'me'
+  const partner = 'partner'
+  const row = (
+    user_id: string,
+    title_id: string,
+    scope: 'shared' | 'personal',
+    status: 'watchlist' | 'watching' | 'watched',
+  ) => ({
+    user_id,
+    title_id,
+    scope,
+    status,
+    started_at: null,
+    completed_at: status === 'watched' ? '2026-02-01T00:00:00Z' : null,
+    updated_at: '2026-02-01T00:00:00Z',
   })
 
-  it('always carries a personal scope', () => {
-    expect(pendingRow('u', 't', 'personal', { explicitScope: false })).toEqual({
-      user_id: 'u',
-      title_id: 't',
-      watch_status: 'watchlist',
-      watch_scope: 'personal',
-    })
+  it('places each participation by person and list', () => {
+    const [item] = attachParticipations(
+      [makeItem({ title: makeTitle({ id: 't' }) })],
+      [
+        row(me, 't', 'shared', 'watched'),
+        row(me, 't', 'personal', 'watching'),
+        row(partner, 't', 'shared', 'watchlist'),
+      ],
+      me,
+    )
+    expect(item.ownShared?.status).toBe('watched')
+    expect(item.ownShared?.completedAt).toBe('2026-02-01T00:00:00Z')
+    expect(item.ownPersonal?.status).toBe('watching')
+    expect(item.partnerShared?.status).toBe('watchlist')
+    expect(ownParticipation(item, 'personal')).toBe(item.ownPersonal)
   })
 
-  it('sends shared explicitly when moving an existing title back', () => {
-    expect(pendingRow('u', 't', 'shared', { explicitScope: true })).toEqual({
-      user_id: 'u',
-      title_id: 't',
-      watch_status: 'watchlist',
-      watch_scope: 'shared',
-    })
+  it('never attaches a partner Para mí row, even if one arrived', () => {
+    const [item] = attachParticipations(
+      [makeItem({ title: makeTitle({ id: 't' }) })],
+      [row(partner, 't', 'personal', 'watching')],
+      me,
+    )
+    expect(item.ownPersonal).toBeNull()
+    expect(item.partnerShared).toBeNull()
+  })
+
+  it('leaves titles without participations untouched', () => {
+    const items = [makeItem({ title: makeTitle({ id: 'other' }) })]
+    expect(attachParticipations(items, [], me)).toEqual(items)
   })
 })

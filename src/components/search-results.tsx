@@ -24,6 +24,7 @@ import { useAuth } from '@/lib/auth'
 import type { CatalogItem } from '@/lib/catalog'
 import { catalogSearch, filterCatalog, rankByQuery } from '@/lib/catalog-filter'
 import { useCatalogMutations, useTitleSearch } from '@/lib/queries'
+import { describeListError } from '@/lib/list-messages'
 import { indexByTmdb, placementLabel, tmdbKey } from '@/lib/recent'
 import { toast } from '@/lib/toast'
 import { posterUrl } from '@/lib/tmdb/config'
@@ -130,10 +131,11 @@ export function TmdbSearchResults({
             title: `Añadido al final de ${watchlistScopeLabel(scope)}`,
             description: candidate.title,
           }),
-        onError: () =>
+        onError: (error) =>
           toast({
-            title: 'No se pudo añadir',
-            description: candidate.title,
+            title: `No se pudo añadir a ${watchlistScopeLabel(scope)}`,
+            description: describeListError(error, candidate.title),
+            variant: 'destructive',
           }),
         onSettled: () => setBusyKey(null),
       },
@@ -148,13 +150,14 @@ export function TmdbSearchResults({
       {
         onSuccess: () =>
           toast({
-            title: `Enviado al final de ${watchlistScopeLabel(scope)}`,
+            title: `Añadido al final de ${watchlistScopeLabel(scope)}`,
             description: item.title.title,
           }),
-        onError: () =>
+        onError: (error) =>
           toast({
-            title: 'No se pudo cambiar de lista',
-            description: item.title.title,
+            title: `No se pudo añadir a ${watchlistScopeLabel(scope)}`,
+            description: describeListError(error, item.title.title),
+            variant: 'destructive',
           }),
         onSettled: () => setBusyKey(null),
       },

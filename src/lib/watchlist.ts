@@ -1,42 +1,43 @@
-import type { CatalogItem, WatchScope } from '@/lib/catalog'
+import type {
+  CatalogItem,
+  Participation,
+  WatchScope,
+  WatchStatus,
+} from '@/lib/catalog'
 import { sortByWatchlistPosition } from '@/lib/catalog-order'
 
 /**
- * Which pending queue the viewer is looking at.
+ * Which list the viewer is looking at.
  *
- * `shared`   -> the household queue: every title the viewer or their partner
- *               has pending as 'shared'. Both members see and reorder the same
- *               list, so the order lives in household_watchlist_order.
- * `personal` -> the viewer's own queue: only the titles they marked 'personal'.
- *               Private to them, reordered only by them, and unaffected by
- *               whatever their partner does.
+ * `shared`   -> Hogar: what the household plans to watch together. Both
+ *               members see and reorder the same list (household_watchlist_order)
+ *               and each one has their own status in it.
+ * `personal` -> Para mí: the viewer's own list. Private to them, reordered only
+ *               by them, and unaffected by whatever their partner does.
  *
- * The two are genuinely independent: a title can hold a position in both at
- * once (partner marked it shared, viewer marked it personal).
+ * The two are independent: a title can hold a position in both at once, with a
+ * different status in each.
  */
 export type WatchlistScope = WatchScope
 
 export const WATCHLIST_SCOPES: WatchlistScope[] = ['shared', 'personal']
 
 /**
- * A title belongs to the shared household queue when the viewer or their partner
- * still has it pending *as shared*. A partner holding it as personal does not
- * put it in the household queue.
+ * A title is in Hogar while it holds a position there. The server keeps that
+ * table as the exact projection of «some member has not finished it yet», so
+ * the position is the authoritative answer, also for a database without
+ * participations.
  */
 export function isInSharedWatchlist(item: CatalogItem): boolean {
-  const partnerPendingShared =
-    item.partnerStatus === 'watchlist' && item.partnerScope === 'shared'
-  const ownPendingShared =
-    item.ownStatus === 'watchlist' && item.ownScope === 'shared'
-  return partnerPendingShared || ownPendingShared
+  return item.sharedPosition != null
 }
 
-/** A title belongs to the viewer's personal queue only through their own row. */
+/** A title is in the viewer's Para mí while it holds a position there. */
 export function isInPersonalWatchlist(item: CatalogItem): boolean {
-  return item.ownStatus === 'watchlist' && item.ownScope === 'personal'
+  return item.personalPosition != null
 }
 
-/** True when the viewer has it pending in the given queue. */
+/** True when the title is in the given list. */
 export function isPendingInScope(
   item: CatalogItem,
   scope: WatchlistScope,
@@ -47,12 +48,10 @@ export function isPendingInScope(
 }
 
 /**
- * Titles pending in the given queue, sorted by *that* queue's position.
+ * Titles in the given list, sorted by *that* list's position.
  *
- * The catalog array can only carry one order at a time, and it is sorted by
- * whichever queue was attached last; filtering it without re-sorting showed the
- * household queue in the personal queue's fallback order (and sent that order
- * to the reorder RPC as the base list).
+ * The catalog array can only carry one order at a time, so each list is sorted
+ * by its own position before it is shown or sent to the reorder RPC.
  */
 export function pendingInScope(
   items: CatalogItem[],
@@ -64,7 +63,7 @@ export function pendingInScope(
   )
 }
 
-/** Both queues at once, in the order the viewer sees them. */
+/** Both lists at once, in the order the viewer sees them. */
 export interface WatchlistSections {
   shared: CatalogItem[]
   personal: CatalogItem[]
@@ -77,45 +76,145 @@ export function watchlistSections(items: CatalogItem[]): WatchlistSections {
   return { shared, personal, total: shared.length + personal.length }
 }
 
-/** Pluralized label for the watchlist count («N títulos pendientes»). */
+/** Pluralized label for the list count («N títulos en la lista»). */
 export function watchlistCountLabel(count: number): string {
   return `${count} título${count === 1 ? '' : 's'} en la lista`
 }
 
-/** Human label for a queue, used in section headers and filter chips. */
+/** Human name of a list, used in headers, menus and messages. */
 export function watchlistScopeLabel(scope: WatchlistScope): string {
   return scope === 'shared' ? 'Hogar' : 'Para mí'
 }
 
-/** One «send to queue» action offered for a title. */
+/**
+ * The viewer's status in one list. A title the viewer is not taking part in yet
+ * reads as pending when it is in the list anyway (Hogar, added by the partner
+ * before the viewer took part), and null otherwise.
+ */
+export function listStatusOf(
+  item: CatalogItem,
+  scope: WatchlistScope,
+): WatchStatus | null {
+  const own = scope === 'shared' ? item.ownShared : item.ownPersonal
+  if (own) return own.status
+  return isPendingInScope(item, scope) ? 'watchlist' : null
+}
+
+/** The partner's status in Hogar (pending when they take part but have no row). */
+export function partnerListStatusOf(item: CatalogItem): WatchStatus | null {
+  return item.partnerShared?.status ?? null
+}
+
+/** One «send to list» action offered for a title. */
 export interface QueueSendOption {
   scope: WatchlistScope
   label: string
 }
 
 /**
- * Queues a title can still be sent to, with a label that says what will happen
- * to the viewer's own state, so nothing changes silently:
- *   - not in the catalog / no own status: «Añadir a …»
- *   - pending in the other queue:          «Mover a …»
- *   - currently watching:                  «Pasar a …» (stops «Viendo»)
- *   - already watched:                     «Ver otra vez en …» (the rating and
- *                                          review stay; it leaves «Vistos»)
- * Queues the title is already in are not offered. `null` = not in the catalog.
+ * Lists a title can still be added to, worded after what will happen:
+ *   - not in the list and never finished there: «Añadir a …»
+ *   - finished there before:                   «Ver otra vez en …» (the
+ *                                               completion date, rating and
+ *                                               review are kept)
+ * Lists the title is already in are not offered. `null` = not in the catalog.
  */
 export function queueSendOptions(item: CatalogItem | null): QueueSendOption[] {
   return WATCHLIST_SCOPES.flatMap((scope) => {
     const target = watchlistScopeLabel(scope)
     if (!item) return [{ scope, label: `Añadir a ${target}` }]
     if (isPendingInScope(item, scope)) return []
+    const own = scope === 'shared' ? item.ownShared : item.ownPersonal
     const label =
-      item.ownStatus === 'watched'
+      own?.status === 'watched'
         ? `Ver otra vez en ${target}`
-        : item.ownStatus === 'watching'
-          ? `Pasar a ${target}`
-          : item.ownStatus === 'watchlist'
-            ? `Mover a ${target}`
-            : `Añadir a ${target}`
+        : `Añadir a ${target}`
     return [{ scope, label }]
   })
+}
+
+/**
+ * Optimistic version of `set_title_status`: the viewer's participation in one
+ * list changes and, if that takes the title out of the list, its position goes
+ * and the positions after it close the gap. Mirrors the server:
+ *   - Para mí: out as soon as the viewer finished it.
+ *   - Hogar:   out once nobody is left (the partner finished it too, or is not
+ *              taking part); in again, at the end, when it is no longer finished.
+ */
+export function applyStatusChange(
+  items: CatalogItem[],
+  titleId: string,
+  scope: WatchlistScope,
+  status: WatchStatus,
+  now: string = new Date().toISOString(),
+): CatalogItem[] {
+  const target = items.find((item) => item.title.id === titleId)
+  if (!target) return items
+
+  const previous = scope === 'shared' ? target.ownShared : target.ownPersonal
+  const next: Participation = {
+    status,
+    startedAt: status === 'watchlist' ? null : (previous?.startedAt ?? now),
+    completedAt: status === 'watched' ? now : (previous?.completedAt ?? null),
+    updatedAt: now,
+  }
+
+  const partnerActive =
+    target.partnerShared != null && target.partnerShared.status !== 'watched'
+  const stillListed =
+    status !== 'watched' || (scope === 'shared' && partnerActive)
+  const position = scope === 'shared' ? 'sharedPosition' : 'personalPosition'
+  const was = target[position]
+  const max = Math.max(0, ...items.map((item) => item[position] ?? 0))
+
+  return items.map((item) => {
+    if (item.title.id === titleId) {
+      return {
+        ...item,
+        [scope === 'shared' ? 'ownShared' : 'ownPersonal']: next,
+        [position]: stillListed ? (was ?? max + 1) : null,
+      }
+    }
+    const other = item[position]
+    if (!stillListed && was != null && other != null && other > was) {
+      return { ...item, [position]: other - 1 }
+    }
+    return item
+  })
+}
+
+const STATUS_WORDS: Record<WatchStatus, string> = {
+  watchlist: 'Pendiente',
+  watching: 'Viendo',
+  watched: 'Visto',
+}
+
+/**
+ * One discreet line for a list card: the viewer's status there and, in Hogar,
+ * where the partner is when that matters («Visto · falta tu pareja»). The
+ * partner's Para mí is never mentioned (it is private and not loaded).
+ */
+export function listCardStatus(
+  item: CatalogItem,
+  scope: WatchlistScope,
+): { status: WatchStatus | null; text: string } {
+  const status = listStatusOf(item, scope)
+  if (!status) return { status: null, text: '' }
+  const own = STATUS_WORDS[status]
+  if (scope !== 'shared' || !item.partnerShared) return { status, text: own }
+
+  const partner = item.partnerShared.status
+  if (status === 'watched' && partner !== 'watched') {
+    return {
+      status,
+      text: `${own} · ${partner === 'watching' ? 'tu pareja lo está viendo' : 'falta tu pareja'}`,
+    }
+  }
+  if (status !== 'watched' && partner === 'watched') {
+    return { status, text: `${own} · tu pareja ya lo vio` }
+  }
+  if (status !== 'watching' && partner === 'watching') {
+    return { status, text: `${own} · tu pareja lo está viendo` }
+  }
+  return { status, text: own }
 }

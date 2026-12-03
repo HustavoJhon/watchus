@@ -1,4 +1,4 @@
-import type { CatalogItem, TitleRow } from '@/lib/catalog'
+import type { CatalogItem, Participation, TitleRow } from '@/lib/catalog'
 import type { ReviewRow } from '@/lib/reviews'
 
 let seq = 0
@@ -41,27 +41,56 @@ export function makeItem(overrides: Partial<CatalogItem> = {}): CatalogItem {
     partnerAddedAt: null,
     sharedPosition: null,
     personalPosition: null,
+    ownShared: null,
+    ownPersonal: null,
+    partnerShared: null,
   }
   return { ...base, ...overrides }
 }
 
+/** A participation in one list, pending unless overridden. */
+export function makeParticipation(
+  overrides: Partial<Participation> = {},
+): Participation {
+  return {
+    status: 'watchlist',
+    startedAt: null,
+    completedAt: null,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+let sharedSeq = 0
+let personalSeq = 0
+
 /**
- * A title pending in the viewer's shared queue (the default when someone adds
- * something to the catalog).
+ * A title pending in Hogar, where the viewer takes part (the default when
+ * someone adds something). Gets the next free Hogar position.
  */
 export function makeSharedPending(
   overrides: Partial<CatalogItem> = {},
 ): CatalogItem {
-  return makeItem({ ownStatus: 'watchlist', ownScope: 'shared', ...overrides })
+  sharedSeq += 1
+  return makeItem({
+    ownStatus: 'watchlist',
+    ownScope: 'shared',
+    ownShared: makeParticipation(),
+    sharedPosition: sharedSeq,
+    ...overrides,
+  })
 }
 
-/** A title pending only in the viewer's personal queue. */
+/** A title pending only in the viewer's Para mí, at the next free position. */
 export function makePersonalPending(
   overrides: Partial<CatalogItem> = {},
 ): CatalogItem {
+  personalSeq += 1
   return makeItem({
     ownStatus: 'watchlist',
     ownScope: 'personal',
+    ownPersonal: makeParticipation(),
+    personalPosition: personalSeq,
     ...overrides,
   })
 }

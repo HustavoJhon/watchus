@@ -16,7 +16,11 @@ import {
   useSortable,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { TitleCard, type CatalogItem } from '@/components/catalog'
+import {
+  ListStatusLine,
+  TitleCard,
+  type CatalogItem,
+} from '@/components/catalog'
 import { positionForScope } from '@/lib/catalog-order'
 import type { WatchlistScope } from '@/lib/watchlist'
 import { cn } from '@/lib/utils'
@@ -136,6 +140,7 @@ function SortableCard({
       <TitleCard
         item={item}
         position={positionForScope(item, scope)}
+        meta={<ListStatusLine item={item} scope={scope} />}
         menu={
           <div className="flex items-center gap-1">
             <button

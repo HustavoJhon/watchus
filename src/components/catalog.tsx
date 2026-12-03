@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { posterUrl } from '@/lib/tmdb/config'
 import type { CatalogItem, WatchScope, WatchStatus } from '@/lib/catalog'
-import { WATCHLIST_SCOPES, watchlistScopeLabel } from '@/lib/watchlist'
+import { listCardStatus } from '@/lib/watchlist'
 
 export type { CatalogItem }
 
@@ -31,6 +31,33 @@ const stateStyles: Record<WatchStatus, string> = {
 export function StateBadge({ status }: { status: WatchStatus | null }) {
   if (!status) return null
   return <Badge className={stateStyles[status]}>{statusLabels[status]}</Badge>
+}
+
+const statusDot: Record<WatchStatus, string> = {
+  watchlist: 'bg-watchlist',
+  watching: 'bg-watching',
+  watched: 'bg-watched',
+}
+
+/** The card line under the year: «● Viendo», «● Visto · falta tu pareja». */
+export function ListStatusLine({
+  item,
+  scope,
+}: {
+  item: CatalogItem
+  scope: WatchScope
+}) {
+  const { status, text } = listCardStatus(item, scope)
+  if (!status) return null
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span
+        aria-hidden
+        className={cn('size-1.5 shrink-0 rounded-full', statusDot[status])}
+      />
+      <span className="truncate">{text}</span>
+    </span>
+  )
 }
 
 export function mediaTypeLabel(mediaType: string): string {
@@ -238,11 +265,10 @@ export function StatusPicker({
   disabled,
 }: {
   status: WatchStatus | null
-  onChange: (status: WatchStatus | null) => void
+  onChange: (status: WatchStatus) => void
   disabled?: boolean
 }) {
-  const options: Array<{ value: WatchStatus | null; label: string }> = [
-    { value: null, label: 'Sin estado' },
+  const options: Array<{ value: WatchStatus; label: string }> = [
     { value: 'watchlist', label: 'Pendiente' },
     { value: 'watching', label: 'Viendo' },
     { value: 'watched', label: 'Visto' },
@@ -261,55 +287,12 @@ export function StatusPicker({
             aria-pressed={active}
             className={
               active
-                ? option.value === null
-                  ? 'bg-secondary text-secondary-foreground'
-                  : stateStyles[option.value]
+                ? stateStyles[option.value]
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground'
             }
             onClick={() => onChange(option.value)}
           >
             {option.label}
-          </Button>
-        )
-      })}
-    </div>
-  )
-}
-
-/**
- * Moves a pending title between the household queue and the viewer's own one.
- * Only rendered while the status is «Pendiente», since the scope of a title
- * that is not pending is meaningless.
- */
-export function ScopePicker({
-  scope,
-  onChange,
-  disabled,
-}: {
-  scope: WatchScope | null
-  onChange: (scope: WatchScope) => void
-  disabled?: boolean
-}) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {WATCHLIST_SCOPES.map((option) => {
-        const active = scope === option
-        return (
-          <Button
-            key={option}
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={disabled}
-            aria-pressed={active}
-            className={
-              active
-                ? 'bg-secondary text-secondary-foreground'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-            }
-            onClick={() => onChange(option)}
-          >
-            {watchlistScopeLabel(option)}
           </Button>
         )
       })}

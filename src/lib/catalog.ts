@@ -1,4 +1,4 @@
-import { isMissingColumnError, isMissingFunctionError } from '@/lib/db-errors'
+import { isMissingFunctionError } from '@/lib/db-errors'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import type { TitleCandidate } from '@/lib/tmdb/mapper'
@@ -10,6 +10,22 @@ export type WatchStatus = Database['public']['Enums']['watch_status']
 export type WatchScope = Database['public']['Enums']['watch_scope']
 export type WatchlistOrderRow =
   Database['public']['Tables']['household_watchlist_order']['Row']
+
+export type WatchProgressRow =
+  Database['public']['Tables']['watch_progress']['Row']
+
+/**
+ * One member's participation in one list for a title: whether they still have
+ * it pending, are watching it or finished it there. Hogar and Para mí each have
+ * their own, so finishing a title in one list never changes the other.
+ */
+export interface Participation {
+  status: WatchStatus
+  startedAt: string | null
+  /** Last time it was finished in this list; kept when it is queued again. */
+  completedAt: string | null
+  updatedAt: string
+}
 
 /** Catalog entry joined with the viewer's and their partner's state. */
 export interface CatalogItem {
@@ -49,6 +65,15 @@ export interface CatalogItem {
    * Independent from `sharedPosition`: a title can hold a position in both.
    */
   personalPosition: number | null
+  /** The viewer's participation in Hogar (null: not taking part). */
+  ownShared: Participation | null
+  /** The viewer's participation in Para mí (null: not taking part). */
+  ownPersonal: Participation | null
+  /**
+   * The partner's participation in Hogar. Their Para mí is private and never
+   * reaches this client.
+   */
+  partnerShared: Participation | null
 }
 
 /** Rows of the shared household watchlist order (RLS filters to own household). */
@@ -125,9 +150,82 @@ export function buildCatalog(
       partnerAddedAt: partner?.created_at ?? null,
       sharedPosition: null,
       personalPosition: null,
+      ownShared: null,
+      ownPersonal: null,
+      partnerShared: null,
     })
   }
   return items
+}
+
+/** Participations visible to the viewer: their own and the partner's Hogar. */
+export function getParticipations() {
+  return supabase
+    .from('watch_progress')
+    .select(
+      'user_id, title_id, scope, status, started_at, completed_at, updated_at',
+    )
+}
+
+type ParticipationRow = Pick<
+  WatchProgressRow,
+  | 'user_id'
+  | 'title_id'
+  | 'scope'
+  | 'status'
+  | 'started_at'
+  | 'completed_at'
+  | 'updated_at'
+>
+
+export function toParticipation(row: ParticipationRow): Participation {
+  return {
+    status: row.status,
+    startedAt: row.started_at,
+    completedAt: row.completed_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+/**
+ * Puts each participation on its catalog item. The partner's Para mí never
+ * arrives (RLS), and is ignored even if a row did.
+ */
+export function attachParticipations(
+  items: CatalogItem[],
+  rows: ParticipationRow[],
+  userId: string,
+): CatalogItem[] {
+  const byTitle = new Map<string, ParticipationRow[]>()
+  for (const row of rows) {
+    const list = byTitle.get(row.title_id) ?? []
+    list.push(row)
+    byTitle.set(row.title_id, list)
+  }
+  return items.map((item) => {
+    const mine = byTitle.get(item.title.id)
+    if (!mine) return item
+    const find = (own: boolean, scope: WatchScope) => {
+      const row = mine.find(
+        (entry) => (entry.user_id === userId) === own && entry.scope === scope,
+      )
+      return row ? toParticipation(row) : null
+    }
+    return {
+      ...item,
+      ownShared: find(true, 'shared'),
+      ownPersonal: find(true, 'personal'),
+      partnerShared: find(false, 'shared'),
+    }
+  })
+}
+
+/** The viewer's participation in one list. */
+export function ownParticipation(
+  item: CatalogItem,
+  scope: WatchScope,
+): Participation | null {
+  return scope === 'shared' ? item.ownShared : item.ownPersonal
 }
 
 export const watchedByBoth = (item: CatalogItem): boolean =>
@@ -209,130 +307,102 @@ async function getOrCreateTitle(candidate: TitleCandidate) {
 }
 
 /**
- * Adds a title to the shared catalog (race-safe get-or-create) and drops it
- * into one of the caller's pending queues. Returns the canonical local title
- * row; a title that already exists is reused, never duplicated.
- *
- * Only a *new* user-title row is created here (`ignoreDuplicates`): if the
- * caller already had the title (watched, rated, in the other queue…) nothing of
- * theirs is overwritten. Moving an existing title is `queueTitle`'s job, so the
- * UI can say so explicitly instead of silently resetting a watched title.
- *
- * The server trigger appends the new pending title at the end of the chosen
- * queue (max(position)+1), so adding never shifts anything already queued.
+ * Adds a TMDB result to the end of a list: race-safe get-or-create of the shared
+ * title row (never duplicated), then the list RPC. Returns the canonical row.
  */
-export async function addTitleToCatalog(
+export async function addCandidateToList(
   candidate: TitleCandidate,
   userId: string,
-  scope: WatchScope = 'shared',
+  scope: WatchScope,
 ): Promise<TitleRow> {
   const { data: title, error: rpcError } = await getOrCreateTitle(candidate)
   if (rpcError) throw rpcError
   if (!title) throw new Error('TMDB no devolvió un título válido.')
-
-  const { error } = await supabase
-    .from('user_title_state')
-    .upsert(pendingRow(userId, title.id, scope, { explicitScope: false }), {
-      onConflict: 'user_id,title_id',
-      ignoreDuplicates: true,
-    })
-  if (error) throw error
+  await addTitleToList(userId, title.id, scope)
   return title
 }
 
 /**
- * Row that puts a title pending in a queue. A *new* row only needs
- * `watch_scope` for 'personal' ('shared' is the column default), which keeps
- * adding to the household queue working on a database that has not run the
- * watchlist-scopes migration. Updating an existing row always sends it, since
- * the point may be to take the title out of the personal queue.
+ * Puts a title at the end of Hogar (every member takes part) or Para mí. Already
+ * in that list: nothing changes. Finished there before: a new viewing starts and
+ * the history (completion date, rating, review) is kept.
  */
-export function pendingRow(
-  userId: string,
-  titleId: string,
-  scope: WatchScope,
-  { explicitScope }: { explicitScope: boolean },
-) {
-  const base = {
-    user_id: userId,
-    title_id: titleId,
-    watch_status: 'watchlist' as const,
-  }
-  return explicitScope || scope === 'personal'
-    ? { ...base, watch_scope: scope }
-    : base
-}
-
-/**
- * Puts a title the caller already has into one of their queues, in a single
- * write so the trigger sees one change: entering pending appends to the end of
- * `scope`; switching scope moves it from the end of one queue to the end of the
- * other. Already pending in that queue is a no-op (the trigger keeps its place).
- * Rating, favorite and review are untouched.
- */
-export async function queueTitle(
+export async function addTitleToList(
   userId: string,
   titleId: string,
   scope: WatchScope,
 ) {
-  const { error } = await supabase
-    .from('user_title_state')
-    .upsert(pendingRow(userId, titleId, scope, { explicitScope: true }), {
-      onConflict: 'user_id,title_id',
-    })
+  const { error } = await supabase.rpc('add_title_to_list', {
+    p_title_id: titleId,
+    p_scope: scope,
+  })
   if (!error) return
-  // Database without scopes: every pending title is shared, so the status
-  // alone does the job for the household queue.
-  if (scope === 'shared' && isMissingColumnError(error, 'watch_scope')) {
-    const retry = await supabase
-      .from('user_title_state')
-      .upsert(pendingRow(userId, titleId, scope, { explicitScope: false }), {
-        onConflict: 'user_id,title_id',
-      })
-    if (retry.error) throw retry.error
-    return
-  }
-  throw error
+  if (!isMissingFunctionError(error, 'add_title_to_list')) throw error
+  // Database behind the migrations: the old single-row write.
+  await legacyUpsertState(userId, titleId, {
+    watch_status: 'watchlist',
+    ...(scope === 'personal' ? { watch_scope: scope } : {}),
+  })
 }
 
-export async function setWatchStatus(
-  userId: string,
-  titleId: string,
-  watchStatus: WatchStatus,
-) {
-  const { error } = await supabase
-    .from('user_title_state')
-    .upsert(
-      { user_id: userId, title_id: titleId, watch_status: watchStatus },
-      { onConflict: 'user_id,title_id' },
-    )
-  if (error) throw error
+export interface StatusOptions {
+  /** Date it was finished (watched only). Defaults to now. */
+  completedOn?: string | null
+  /** Undo: forget the last completion instead of keeping it as history. */
+  clearCompletion?: boolean
 }
 
 /**
- * Moves the viewer's pending title between the shared household queue and their
- * own personal queue. Only meaningful while the status is 'watchlist'; the
- * server trigger moves the order row and compacts whichever queue it leaves.
+ * Sets the viewer's own status in one list. Never touches the partner: in Hogar
+ * the title stays until every member finished it.
  */
-export async function setWatchScope(
+export async function setListStatus(
   userId: string,
   titleId: string,
-  watchScope: WatchScope,
+  scope: WatchScope,
+  status: WatchStatus,
+  options: StatusOptions = {},
+) {
+  const { error } = await supabase.rpc('set_title_status', {
+    p_title_id: titleId,
+    p_scope: scope,
+    p_status: status,
+    ...(options.completedOn ? { p_completed_on: options.completedOn } : {}),
+    ...(options.clearCompletion ? { p_clear_completion: true } : {}),
+  })
+  if (!error) return
+  if (!isMissingFunctionError(error, 'set_title_status')) throw error
+  await legacyUpsertState(userId, titleId, { watch_status: status })
+}
+
+/**
+ * Takes a title out of a list without finishing it. Para mí: the viewer's
+ * participation goes. Hogar: it goes for both, unless the partner already
+ * started it (the server refuses rather than wiping their progress).
+ */
+export async function removeTitleFromList(
+  userId: string,
+  titleId: string,
+  scope: WatchScope,
+) {
+  const { error } = await supabase.rpc('remove_title_from_list', {
+    p_title_id: titleId,
+    p_scope: scope,
+  })
+  if (!error) return
+  if (!isMissingFunctionError(error, 'remove_title_from_list')) throw error
+  await legacyUpsertState(userId, titleId, { watch_status: null })
+}
+
+async function legacyUpsertState(
+  userId: string,
+  titleId: string,
+  patch: { watch_status?: WatchStatus | null; watch_scope?: WatchScope },
 ) {
   const { error } = await supabase
     .from('user_title_state')
     .upsert(
-      { user_id: userId, title_id: titleId, watch_scope: watchScope },
-      { onConflict: 'user_id,title_id' },
-    )
-  if (error) throw error
-}
-
-export async function clearWatchStatus(userId: string, titleId: string) {
-  const { error } = await supabase
-    .from('user_title_state')
-    .upsert(
-      { user_id: userId, title_id: titleId, watch_status: null },
+      { user_id: userId, title_id: titleId, ...patch },
       { onConflict: 'user_id,title_id' },
     )
   if (error) throw error

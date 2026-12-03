@@ -19,7 +19,8 @@ import type { ListSearch } from '@/lib/lists'
 import { useCatalogMutations } from '@/lib/queries'
 import { describeReorderError } from '@/lib/reorder-error'
 import { toast } from '@/lib/toast'
-import { pendingInScope } from '@/lib/watchlist'
+import { describeListError, statusToastTitle } from '@/lib/list-messages'
+import { listStatusOf, pendingInScope } from '@/lib/watchlist'
 
 /**
  * One list (Hogar or Para mí) in its own priority order (#1 = next).
@@ -106,21 +107,58 @@ export function ListQueue({
   }
 
   function onSetStatus(item: CatalogItem, status: WatchStatus) {
+    const previous = listStatusOf(item, scope) ?? 'watchlist'
     mutations.setStatus.mutate(
-      { titleId: item.title.id, status },
+      { titleId: item.title.id, scope, status },
       {
         onSuccess: () =>
           toast({
-            title:
-              status === 'watched'
-                ? 'Marcado como visto'
-                : 'Marcado como viendo',
+            title: statusToastTitle(item, scope, status),
             description: item.title.title,
+            duration: 6000,
+            action: {
+              label: 'Deshacer',
+              onClick: () =>
+                mutations.setStatus.mutate({
+                  titleId: item.title.id,
+                  scope,
+                  status: previous,
+                  // Undoing «Visto» forgets that completion instead of keeping
+                  // it as history.
+                  clearCompletion: status === 'watched',
+                }),
+            },
           }),
-        onError: () =>
+        onError: (error) =>
           toast({
             title: 'No se pudo actualizar el estado',
+            description: describeListError(error, item.title.title),
+            variant: 'destructive',
+          }),
+      },
+    )
+  }
+
+  function onRemove(item: CatalogItem) {
+    mutations.removeFromList.mutate(
+      { titleId: item.title.id, scope },
+      {
+        onSuccess: () =>
+          toast({
+            title: `Quitado de ${listName(scope)}`,
             description: item.title.title,
+            duration: 6000,
+            action: {
+              label: 'Deshacer',
+              onClick: () =>
+                mutations.queue.mutate({ titleId: item.title.id, scope }),
+            },
+          }),
+        onError: (error) =>
+          toast({
+            title: `No se pudo quitar de ${listName(scope)}`,
+            description: describeListError(error, item.title.title),
+            variant: 'destructive',
           }),
       },
     )
@@ -169,6 +207,7 @@ export function ListQueue({
             onMove={(move) => onMove(item.title.id, move)}
             onSendTo={(target) => onSendTo(item, target)}
             onSetStatus={(status) => onSetStatus(item, status)}
+            onRemove={() => onRemove(item)}
           />
         )}
       />

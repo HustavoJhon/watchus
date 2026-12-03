@@ -5,13 +5,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  RatingPicker,
-  ScopePicker,
-  StatusPicker,
-  StateBadge,
-  mediaTypeLabel,
-} from '@/components/catalog'
+import { RatingPicker, StateBadge, mediaTypeLabel } from '@/components/catalog'
+import { ListStatusPanel } from '@/components/list-status-panel'
 import { RemoveTitleDialog } from '@/components/remove-title-dialog'
 import { ReviewsSection } from '@/components/reviews'
 import { EpisodesSection } from '@/components/episodes'
@@ -19,9 +14,8 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth'
 import { listSearch } from '@/lib/lists'
 import { addedAtOf } from '@/lib/catalog'
-import { addedLabel, placementLabel, queueMemberships } from '@/lib/recent'
+import { addedLabel } from '@/lib/recent'
 import { useCatalog, useCatalogMutations } from '@/lib/queries'
-import type { WatchScope, WatchStatus } from '@/lib/catalog'
 import { formatShortDate } from '@/lib/format'
 import { backdropUrl, posterUrl } from '@/lib/tmdb/config'
 import { fetchTitleDetails, trailerEmbedUrl } from '@/lib/tmdb/details'
@@ -61,12 +55,7 @@ function TitleDetailPage() {
     staleTime: 10 * 60 * 1000,
   })
 
-  const busy =
-    mutations.setStatus.isPending ||
-    mutations.setScope.isPending ||
-    mutations.clearStatus.isPending ||
-    mutations.rate.isPending ||
-    mutations.favorite.isPending
+  const busy = mutations.rate.isPending || mutations.favorite.isPending
 
   if ((catalogQuery.isLoading || catalogQuery.isFetching) && !item) {
     return <Skeleton className="h-96 w-full rounded-lg" />
@@ -97,18 +86,6 @@ function TitleDetailPage() {
   const myWatchedAt = item.ownWatchedAt
   const byBoth =
     item.ownStatus === 'watched' && item.partnerStatus === 'watched'
-
-  function setStatus(status: WatchStatus | null) {
-    if (status === null) {
-      mutations.clearStatus.mutate(localTitleId)
-    } else {
-      mutations.setStatus.mutate({ titleId: localTitleId, status })
-    }
-  }
-
-  function setScope(scope: WatchScope) {
-    mutations.setScope.mutate({ titleId: localTitleId, scope })
-  }
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -226,27 +203,8 @@ function TitleDetailPage() {
             </p>
             <p className="text-xs text-muted-foreground">
               Añadido {addedLabel(addedAtOf(item)).toLowerCase()}
-              {queueMemberships(item).length > 0
-                ? ` · ${placementLabel(item)}`
-                : ''}
             </p>
-            <StatusPicker
-              status={myStatus}
-              disabled={busy}
-              onChange={setStatus}
-            />
-            {myStatus === 'watchlist' ? (
-              <>
-                <p className="text-xs font-medium text-muted-foreground">
-                  En qué lista
-                </p>
-                <ScopePicker
-                  scope={item.ownScope}
-                  disabled={busy}
-                  onChange={setScope}
-                />
-              </>
-            ) : null}
+            <ListStatusPanel item={item} />
             <div className="flex items-center justify-between gap-2">
               <RatingPicker
                 rating={item.ownRating}
@@ -281,16 +239,6 @@ function TitleDetailPage() {
                 Favorito
               </Button>
             </div>
-            {mutations.setStatus.isError ? (
-              <p role="alert" className="text-xs text-destructive">
-                No se pudo actualizar el estado.
-              </p>
-            ) : null}
-            {mutations.setScope.isError ? (
-              <p role="alert" className="text-xs text-destructive">
-                No se pudo mover el título de lista.
-              </p>
-            ) : null}
             {item.ownUpdatedAt ? (
               <div className="border-t border-border pt-2">
                 <RemoveTitleDialog

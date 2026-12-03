@@ -13,24 +13,26 @@ import {
 } from '@/lib/auth/local'
 import type { HouseholdRow, ProfileRow } from '@/lib/auth/local'
 import {
-  addTitleToCatalog,
+  addCandidateToList,
+  addTitleToList,
+  attachParticipations,
   buildCatalog,
-  clearWatchStatus,
   getCatalog,
   getCatalogWithoutScopes,
+  getParticipations,
   getPersonalWatchlistOrder,
   getWatchlistOrder,
-  queueTitle,
   removeTitleFromCatalog,
+  removeTitleFromList,
   reorderPersonalWatchlist,
   reorderWatchlist,
   setFavorite,
+  setListStatus,
   setRating,
-  setWatchScope,
-  setWatchStatus,
 } from '@/lib/catalog'
-import type { WatchScope, WatchStatus } from '@/lib/catalog'
+import type { StatusOptions, WatchScope, WatchStatus } from '@/lib/catalog'
 import type { CatalogItem } from '@/lib/catalog'
+import { applyStatusChange } from '@/lib/watchlist'
 import {
   applyOptimisticPositions,
   applyPendingOrder,
@@ -183,10 +185,22 @@ async function getCatalogRows(userId: string): Promise<{
   sharedOrder: OrderRow[]
   personalOrder: OrderRow[]
 }> {
-  const [sharedOrderQuery, personalOrderQuery] = await Promise.all([
-    getWatchlistOrder(),
-    getPersonalWatchlistOrder(),
-  ])
+  const [sharedOrderQuery, personalOrderQuery, participationsQuery] =
+    await Promise.all([
+      getWatchlistOrder(),
+      getPersonalWatchlistOrder(),
+      getParticipations(),
+    ])
+
+  // A database that has not run the per-list migration has no participations:
+  // the lists still work from the order tables, without per-list statuses.
+  if (
+    participationsQuery.error &&
+    !isMissingTableError(participationsQuery.error, 'watch_progress')
+  ) {
+    throw participationsQuery.error
+  }
+  const participations = participationsQuery.data ?? []
 
   const { data: sharedOrder, error: sharedOrderError } = sharedOrderQuery
   if (sharedOrderError) throw sharedOrderError
@@ -218,7 +232,11 @@ async function getCatalogRows(userId: string): Promise<{
   }
 
   return {
-    items: buildCatalog(rows ?? [], userId),
+    items: attachParticipations(
+      buildCatalog(rows ?? [], userId),
+      participations,
+      userId,
+    ),
     sharedOrder: sharedOrder ?? [],
     personalOrder,
   }
@@ -243,11 +261,10 @@ function buildCatalogWithOrder({
 }
 
 export function useCatalogMutations(user?: User | null): {
-  add: ReturnType<typeof useAddTitleMutation>
-  queue: ReturnType<typeof useQueueTitleMutation>
+  add: ReturnType<typeof useAddCandidateMutation>
+  queue: ReturnType<typeof useAddToListMutation>
   setStatus: ReturnType<typeof useSetStatusMutation>
-  setScope: ReturnType<typeof useSetScopeMutation>
-  clearStatus: ReturnType<typeof useClearStatusMutation>
+  removeFromList: ReturnType<typeof useRemoveFromListMutation>
   rate: ReturnType<typeof useRateMutation>
   favorite: ReturnType<typeof useFavoriteMutation>
   remove: ReturnType<typeof useRemoveTitleMutation>
@@ -260,11 +277,10 @@ export function useCatalogMutations(user?: User | null): {
     void queryClient.invalidateQueries({ queryKey: ['catalog'] })
   }
   return {
-    add: useAddTitleMutation(userId, invalidate),
-    queue: useQueueTitleMutation(userId, invalidate),
-    setStatus: useSetStatusMutation(userId, invalidate),
-    setScope: useSetScopeMutation(userId, invalidate),
-    clearStatus: useClearStatusMutation(userId, invalidate),
+    add: useAddCandidateMutation(userId, invalidate),
+    queue: useAddToListMutation(userId, invalidate),
+    setStatus: useSetStatusMutation(userId, queryClient),
+    removeFromList: useRemoveFromListMutation(userId, invalidate),
     rate: useRateMutation(userId, invalidate),
     favorite: useFavoriteMutation(userId, invalidate),
     remove: useRemoveTitleMutation(userId, invalidate),
@@ -273,7 +289,8 @@ export function useCatalogMutations(user?: User | null): {
   }
 }
 
-function useAddTitleMutation(
+/** Adds a TMDB result to the end of a list (get-or-create, never duplicated). */
+function useAddCandidateMutation(
   userId: string | undefined,
   onSuccess: () => void,
 ) {
@@ -286,14 +303,14 @@ function useAddTitleMutation(
       scope?: WatchScope
     }) => {
       if (!userId) throw new Error('Sesión no iniciada.')
-      return addTitleToCatalog(candidate, userId, scope)
+      return addCandidateToList(candidate, userId, scope)
     },
     onSuccess,
   })
 }
 
-/** Sends a title the viewer already has to the end of one of their queues. */
-function useQueueTitleMutation(
+/** Adds a title already in the catalog to the end of a list. */
+function useAddToListMutation(
   userId: string | undefined,
   onSuccess: () => void,
 ) {
@@ -306,32 +323,64 @@ function useQueueTitleMutation(
       scope: WatchScope
     }) => {
       if (!userId) throw new Error('Sesión no iniciada.')
-      return queueTitle(userId, titleId, scope)
+      return addTitleToList(userId, titleId, scope)
     },
     onSuccess,
   })
 }
 
+export interface SetStatusVariables extends StatusOptions {
+  titleId: string
+  scope: WatchScope
+  status: WatchStatus
+}
+
+/**
+ * Changes the viewer's status in one list. Optimistic: the card changes (and
+ * leaves the list when that is what will happen) at once, and everything goes
+ * back if the server refuses.
+ */
 function useSetStatusMutation(
   userId: string | undefined,
-  onSuccess: () => void,
+  queryClient: ReturnType<typeof useQueryClient>,
 ) {
   return useMutation({
     mutationFn: ({
       titleId,
+      scope,
       status,
-    }: {
-      titleId: string
-      status: WatchStatus
-    }) => {
+      ...options
+    }: SetStatusVariables) => {
       if (!userId) throw new Error('Sesión no iniciada.')
-      return setWatchStatus(userId, titleId, status)
+      return setListStatus(userId, titleId, scope, status, options)
     },
-    onSuccess,
+    onMutate: async ({ titleId, scope, status }) => {
+      const queryKey = queryKeys.catalog(userId ?? '')
+      await queryClient.cancelQueries({ queryKey })
+      const previous = queryClient.getQueryData<CatalogItem[]>(queryKey)
+      if (previous) {
+        queryClient.setQueryData(
+          queryKey,
+          applyStatusChange(previous, titleId, scope, status),
+        )
+      }
+      return { previous }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(
+          queryKeys.catalog(userId ?? ''),
+          context.previous,
+        )
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['catalog'] })
+    },
   })
 }
 
-function useSetScopeMutation(
+function useRemoveFromListMutation(
   userId: string | undefined,
   onSuccess: () => void,
 ) {
@@ -344,20 +393,7 @@ function useSetScopeMutation(
       scope: WatchScope
     }) => {
       if (!userId) throw new Error('Sesión no iniciada.')
-      return setWatchScope(userId, titleId, scope)
-    },
-    onSuccess,
-  })
-}
-
-function useClearStatusMutation(
-  userId: string | undefined,
-  onSuccess: () => void,
-) {
-  return useMutation({
-    mutationFn: (titleId: string) => {
-      if (!userId) throw new Error('Sesión no iniciada.')
-      return clearWatchStatus(userId, titleId)
+      return removeTitleFromList(userId, titleId, scope)
     },
     onSuccess,
   })
