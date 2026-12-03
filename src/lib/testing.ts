@@ -16,6 +16,7 @@ export function makeTitle(overrides: Partial<TitleRow> = {}): TitleRow {
     poster_path: null,
     backdrop_path: null,
     genres: [],
+    original_title: null,
     created_at: '2026-01-01T00:00:00.000Z',
     ...overrides,
   }

@@ -237,6 +237,7 @@ export type Database = {
           genres: string[]
           id: string
           media_type: Database['public']['Enums']['media_type']
+          original_title: string | null
           overview: string
           poster_path: string | null
           title: string
@@ -249,6 +250,7 @@ export type Database = {
           genres?: string[]
           id?: string
           media_type: Database['public']['Enums']['media_type']
+          original_title?: string | null
           overview?: string
           poster_path?: string | null
           title: string
@@ -261,6 +263,7 @@ export type Database = {
           genres?: string[]
           id?: string
           media_type?: Database['public']['Enums']['media_type']
+          original_title?: string | null
           overview?: string
           poster_path?: string | null
           title?: string
@@ -375,6 +378,7 @@ export type Database = {
           p_backdrop_path: string
           p_genres: string[]
           p_media_type: Database['public']['Enums']['media_type']
+          p_original_title?: string
           p_overview: string
           p_poster_path: string
           p_title: string
@@ -387,6 +391,7 @@ export type Database = {
           genres: string[]
           id: string
           media_type: Database['public']['Enums']['media_type']
+          original_title: string | null
           overview: string
           poster_path: string | null
           title: string
