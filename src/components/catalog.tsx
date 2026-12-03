@@ -140,12 +140,18 @@ export function TitleCard({
   item,
   menu,
   position,
+  badge,
+  meta,
 }: {
   item: CatalogItem
   /** Optional overlay actions (e.g. reorder) shown over the poster. */
   menu?: ReactNode
-  /** Optional shared-watchlist position shown as a discreet `#N` chip. */
+  /** Optional queue position shown as a discreet `#N` chip. */
   position?: number | null
+  /** Optional discreet marker over the poster (e.g. «Nuevo»). */
+  badge?: ReactNode
+  /** Optional one-line context under the year (e.g. when it was added). */
+  meta?: ReactNode
 }) {
   const { title } = item
   const poster = posterUrl(title.poster_path, 300)
@@ -172,9 +178,17 @@ export function TitleCard({
             </span>
           </div>
         )}
-        {position != null ? (
-          <span className="absolute top-1.5 left-1.5 rounded-md bg-background/70 px-1.5 py-0.5 text-[0.65rem] leading-none font-semibold text-foreground/80 backdrop-blur-sm">
-            #{position}
+        {position != null || badge ? (
+          <span className="absolute top-1.5 left-1.5 flex items-center gap-1">
+            {position != null ? (
+              <span
+                className="rounded-md bg-background/75 px-1.5 py-0.5 text-[0.7rem] leading-none font-semibold text-foreground/85 tabular-nums backdrop-blur-sm"
+                aria-label={`Posición ${position}`}
+              >
+                #{position}
+              </span>
+            ) : null}
+            {badge}
           </span>
         ) : null}
       </Link>
@@ -199,6 +213,11 @@ export function TitleCard({
             <RatingStars rating={item.ownRating} />
           ) : null}
         </div>
+        {meta ? (
+          <div className="line-clamp-1 min-w-0 text-[0.7rem] text-muted-foreground">
+            {meta}
+          </div>
+        ) : null}
       </div>
 
       {menu ? (
