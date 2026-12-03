@@ -1,105 +1,68 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
-import { ArrowRightIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { TitleCard } from '@/components/catalog'
-import { CatalogFilters as CatalogFiltersBar } from '@/components/catalog-filters'
-import { ReorderBoard } from '@/components/catalog-board'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CatalogFilters as CatalogFiltersBar } from '@/components/catalog-filters'
+import { CatalogList } from '@/components/catalog-list'
+import { CatalogQueues } from '@/components/catalog-queues'
 import { useAuth } from '@/lib/auth'
+import { useCatalog, useHouseholdContext } from '@/lib/queries'
 import {
-  useCatalog,
-  useCatalogMutations,
-  useHouseholdContext,
-} from '@/lib/queries'
-import {
-  DEFAULT_FILTERS,
-  filterCatalog,
-  hasActiveFilters,
-  countLabelOf,
+  catalogSearch,
   parseCatalogSearch,
   type CatalogFilters,
+  type CatalogView,
 } from '@/lib/catalog-filter'
-import { reorderWithSubset } from '@/lib/catalog-order'
-import {
-  pendingInScope,
-  watchlistCountLabel,
-  watchlistScopeLabel,
-  watchlistSections,
-} from '@/lib/watchlist'
-import type { WatchlistScope } from '@/lib/watchlist'
-import { describeReorderError } from '@/lib/reorder-error'
 import { useCatalogRealtime } from '@/lib/use-catalog-realtime'
-import { toast } from '@/lib/toast'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_authenticated/app/catalog')({
   validateSearch: parseCatalogSearch,
   component: CatalogPage,
 })
 
+const viewTabs: Array<{ value: CatalogView; label: string }> = [
+  { value: 'queue', label: 'Por ver' },
+  { value: 'recent', label: 'Recientes' },
+  { value: 'library', label: 'Biblioteca' },
+]
+
+const SEARCH_DEBOUNCE_MS = 250
+
 function CatalogPage() {
   const auth = useAuth()
   const navigate = useNavigate()
   const catalogQuery = useCatalog(auth.user)
   useCatalogRealtime(auth.user)
-  const mutations = useCatalogMutations(auth.user)
   const { household, secondMember } = useHouseholdContext(auth.user)
-  const searchParams = Route.useSearch()
+  const filters = Route.useSearch()
 
-  const filters = {
-    ...DEFAULT_FILTERS,
-    ...searchParams,
-  }
   const items = catalogQuery.data ?? []
-  const isWatchlist = filters.view === 'queue'
-  // The queue view always means «pending»: its sections are the two queues.
-  const filtered = filterCatalog(
-    items,
-    isWatchlist ? { ...filters, status: 'watchlist', scope: 'all' } : filters,
-  )
-  const hasFilters = hasActiveFilters(filters)
-  const sections = watchlistSections(items)
 
-  const [prevQuery, setPrevQuery] = useState(searchParams.query)
-  const [input, setInput] = useState(searchParams.query)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  // Keep the input in sync when the query URL changes (back/forward, filters).
-  if (searchParams.query !== prevQuery) {
-    setPrevQuery(searchParams.query)
-    setInput(searchParams.query)
+  // The search box is local state, mirrored to the URL after a short pause so
+  // typing stays instant and the query survives reloads, back/forward and
+  // switching between views. Matching runs in memory: no request per key.
+  const [prevQuery, setPrevQuery] = useState(filters.query)
+  const [input, setInput] = useState(filters.query)
+  if (filters.query !== prevQuery) {
+    setPrevQuery(filters.query)
+    setInput(filters.query)
   }
 
   useEffect(() => {
-    if (timer.current) clearTimeout(timer.current)
+    if (input.trim() === filters.query.trim()) return
     const timeout = setTimeout(() => {
       void navigate({
         to: '/app/catalog',
-        search: {
-          view: filters.view,
-          type: filters.type,
-          status: filters.status,
-          favorites: filters.favorites,
-          scope: filters.scope,
-          query: input.trim(),
-        },
+        search: { ...filters, query: input.trim() },
+        replace: true,
       })
-    }, 300)
-    timer.current = timeout
-    return () => {
-      clearTimeout(timeout)
-    }
-  }, [
-    input,
-    navigate,
-    filters.type,
-    filters.status,
-    filters.favorites,
-    filters.scope,
-    filters.view,
-  ])
+    }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timeout)
+  }, [input, filters, navigate])
 
   function setFilters(next: Partial<CatalogFilters>) {
     void navigate({
@@ -108,67 +71,43 @@ function CatalogPage() {
     })
   }
 
-  function resetFilters() {
-    void navigate({ to: '/app/catalog', search: DEFAULT_FILTERS })
-  }
-
-  /**
-   * The two queues are separate, so reordering only ever submits the queue
-   * being displayed. With both shown at once each section reorders its own.
-   */
-  function reorderQueue(scope: WatchlistScope, from: number, to: number) {
-    const queue = scope === 'shared' ? sections.shared : sections.personal
-    const orderedIds = reorderWithSubset(
-      queue.map((item) => item.title.id),
-      visibleIdsInScope(scope),
-      from,
-      to,
-    )
-    const mutation =
-      scope === 'shared' ? mutations.reorderShared : mutations.reorderPersonal
-    mutation.mutate(orderedIds, {
-      onSuccess: () => toast({ title: 'Orden actualizado' }),
-      onError: (error) =>
-        toast({
-          title:
-            scope === 'shared'
-              ? 'No se pudo ordenar la lista del hogar'
-              : 'No se pudo ordenar tu lista personal',
-          description: describeReorderError(error),
-        }),
-    })
-  }
-
-  /** Titles of one queue that survive the active filters, in display order. */
-  function visibleIdsInScope(scope: WatchlistScope): string[] {
-    return pendingInScope(filtered, scope).map((item) => item.title.id)
-  }
-
-  const emptyDescription = [] as string[]
-  if (filters.type === 'movie') emptyDescription.push('películas')
-  if (filters.type === 'tv') emptyDescription.push('series')
-  if (filters.status === 'none') emptyDescription.push('sin estado')
-  if (filters.status === 'watchlist') emptyDescription.push('pendientes')
-  if (filters.status === 'watching') emptyDescription.push('en curso')
-  if (filters.status === 'watched') {
-    emptyDescription.push(
-      filters.type === 'tv' ? 'series vistas' : 'películas vistas',
-    )
-  }
-  if (filters.favorites === 'favorites') {
-    emptyDescription.push(filters.type === 'all' ? 'favoritos' : 'favoritas')
-  }
+  // Apply the typed text immediately, without waiting for the URL round trip.
+  const effective: CatalogFilters = { ...filters, query: input }
 
   return (
     <div className="flex flex-1 flex-col gap-4">
       <h1 className="sr-only">Catálogo</h1>
+
+      <nav
+        aria-label="Vistas del catálogo"
+        className="flex gap-1 self-start rounded-lg bg-muted p-1"
+      >
+        {viewTabs.map((tab) => {
+          const active = filters.view === tab.value
+          return (
+            <Link
+              key={tab.value}
+              to="/app/catalog"
+              search={{ ...filters, view: tab.value, query: input.trim() }}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                active
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {tab.label}
+            </Link>
+          )
+        })}
+      </nav>
+
       <form
+        role="search"
         onSubmit={(event) => {
           event.preventDefault()
-          void navigate({
-            to: '/app/catalog',
-            search: { ...filters, query: input.trim() },
-          })
+          setFilters({ query: input.trim() })
         }}
         className="flex gap-2"
       >
@@ -193,18 +132,14 @@ function CatalogPage() {
           ) : null}
         </div>
         <Button asChild variant="outline" className="shrink-0">
-          <Link to="/app/search" search={{ q: '' }}>
+          <Link to="/app/search" search={{ q: input.trim() }}>
             <PlusIcon />
             Añadir
           </Link>
         </Button>
       </form>
 
-      <CatalogFiltersBar filters={filters} onFiltersChange={setFilters} />
-
-      <span className="text-xs text-muted-foreground" role="status">
-        {countLabelOf(filtered, filters)}
-      </span>
+      <CatalogFiltersBar filters={effective} onFiltersChange={setFilters} />
 
       {!household ? null : !secondMember ? (
         <Card className="bg-muted/40 p-4">
@@ -224,9 +159,7 @@ function CatalogPage() {
             <Skeleton key={index} className="aspect-[2/3] rounded-lg" />
           ))}
         </div>
-      ) : null}
-
-      {catalogQuery.isError ? (
+      ) : catalogQuery.isError ? (
         <Card className="flex flex-col items-start gap-2 bg-destructive/10 p-4">
           <p role="alert" className="text-sm text-destructive">
             No se pudo cargar tu catálogo.
@@ -239,94 +172,20 @@ function CatalogPage() {
             Reintentar
           </Button>
         </Card>
-      ) : null}
-
-      {!catalogQuery.isLoading &&
-      !catalogQuery.isError &&
-      filtered.length === 0 ? (
-        <Card className="flex flex-col items-center gap-2 bg-muted/40 p-8 text-center">
-          <p className="text-sm font-medium">
-            {items.length === 0
-              ? 'Tu catálogo está vacío'
-              : filters.query.trim()
-                ? `No hay resultados para «${filters.query.trim()}»`
-                : `No hay ${emptyDescription.join(' ni ')} por aquí`}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {items.length === 0
-              ? 'Busca una película o serie y añádela para tenerla a la vista.'
-              : hasFilters
-                ? 'No encontramos títulos con estos filtros.'
-                : 'Prueba cambiando los filtros.'}
-          </p>
-          <div className="flex gap-2">
-            {items.length === 0 ? (
-              <Button asChild className="mt-2">
-                <Link to="/app/search" search={{ q: '' }}>
-                  Ir a Búsqueda
-                  <ArrowRightIcon />
-                </Link>
-              </Button>
-            ) : hasFilters ? (
-              <Button variant="outline" className="mt-2" onClick={resetFilters}>
-                Limpiar filtros
-              </Button>
-            ) : null}
-          </div>
-        </Card>
-      ) : null}
-
-      {filtered.length > 0 && isWatchlist ? (
-        <p className="text-xs text-muted-foreground">
-          Arrastra (o usa las flechas) para ordenar cada lista.
-        </p>
-      ) : null}
-
-      {filtered.length > 0 ? (
-        !isWatchlist ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {filtered.map((item) => (
-              <TitleCard key={item.title.id} item={item} />
-            ))}
-          </div>
-        ) : filters.scope === 'all' ? (
-          // Both queues at once: each section is reordered on its own, because
-          // they are separate lists with independent positions.
-          <div className="flex flex-col gap-6">
-            {(['shared', 'personal'] as const).map((scope) => {
-              const visible = pendingInScope(filtered, scope)
-              if (visible.length === 0) return null
-              return (
-                <section key={scope} className="flex flex-col gap-2">
-                  <h2 className="text-sm font-medium">
-                    {watchlistScopeLabel(scope)}
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      {watchlistCountLabel(visible.length)}
-                    </span>
-                  </h2>
-                  <ReorderBoard
-                    items={visible}
-                    scope={scope}
-                    onMove={(from, to) => reorderQueue(scope, from, to)}
-                  />
-                </section>
-              )
-            })}
-          </div>
-        ) : filters.scope === 'shared' ? (
-          <ReorderBoard
-            items={pendingInScope(filtered, 'shared')}
-            scope="shared"
-            onMove={(from, to) => reorderQueue('shared', from, to)}
-          />
-        ) : (
-          <ReorderBoard
-            items={pendingInScope(filtered, 'personal')}
-            scope="personal"
-            onMove={(from, to) => reorderQueue('personal', from, to)}
-          />
-        )
-      ) : null}
+      ) : filters.view === 'queue' ? (
+        <CatalogQueues items={items} filters={effective} />
+      ) : (
+        <CatalogList
+          items={items}
+          filters={effective}
+          onReset={() =>
+            void navigate({
+              to: '/app/catalog',
+              search: catalogSearch({ view: filters.view }),
+            })
+          }
+        />
+      )}
     </div>
   )
 }
