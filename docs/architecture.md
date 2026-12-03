@@ -93,7 +93,7 @@ Ver `docs/data-model.md` (tabla de políticas de `titles`). El DELETE directo so
 
 ### D-18 (Fase 8): filtros de catálogo en search params compartibles + búsqueda local en memoria
 
-Los filtros (tipo, estado, favoritos) viven en los search params de `/app/catalog` (tipados por `validateSearch`), así la URL es compartible, refrescable y el historial mantiene el estado al volver del detalle. El filtrado a aplicar es puro (`src/lib/catalog-filter.ts`) y corre en memoria sobre la query ya cacheada: sin llamadas TMDB extra. La búsqueda del lado del catálogo es local (por nombre). El orden predeterminado sigue siendo `created_at` descendente (recientes agregados); no se añadió control de ordenamiento para no complicar el listado, y la etiqueta de conteo usa concordancia de género derivada del tipo filtrado («3 películas pendientes»).
+Los filtros (tipo, estado, favoritos; desde D-26 también vista y lista) viven en los search params de `/app/catalog` (tipados por `validateSearch`), así la URL es compartible, refrescable y el historial mantiene el estado al volver del detalle. El filtrado a aplicar es puro (`src/lib/catalog-filter.ts`) y corre en memoria sobre la query ya cacheada: sin llamadas TMDB extra. La búsqueda del lado del catálogo es local (por nombre). El orden predeterminado sigue siendo `created_at` descendente (recientes agregados); no se añadió control de ordenamiento para no complicar el listado, y la etiqueta de conteo usa concordancia de género derivada del tipo filtrado («3 películas pendientes»).
 
 ### D-19 (Fase 9): la cola del hogar vive en su propia tabla, no por usuario ni en `titles`
 
@@ -139,6 +139,34 @@ Una serie se puntuaba como un todo, pero el uso real es puntuar capítulos. La n
 Los episodios **no se persisten**: `fetchTitleDetails` trae las temporadas y `fetchSeasonEpisodes` pide solo la temporada abierta, cacheada 10 min por TanStack Query. Guardar todos los episodios de todas las series en la BD sería duplicar TMDB y añadir mantenimiento (cambios de numeración, especiales, series en emisión) sin mejorar la latencia de forma medible.
 
 El cliente no se suscribe a `episode_ratings` por Realtime: el detalle se pide al abrir la serie y se invalida tras cada cambio propio; la nota de la pareja aparece en la siguiente carga (30 s de `staleTime`). Si se quisiera sincronía en vivo, basta publicar la tabla y suscribir el detalle, ya que sus filas no son privadas dentro del hogar.
+
+### D-26 (Fase 12): prioridad e incorporación son dos ejes distintos; tres vistas del catálogo
+
+El catálogo responde ahora a tres preguntas en vistas separadas, todas en el search param `view` de `/app/catalog` (compartible, como D-18):
+
+- **Por ver** (`view=queue`): las dos colas, cada una en el orden de **su** posición (`#1` = lo siguiente). Los filtros y la búsqueda solo ocultan tarjetas; nunca reordenan.
+- **Recientes** (`view=recent`): las últimas incorporaciones agrupadas por periodo (Hoy, Ayer, Esta semana…), con marca «Nuevo» durante 3 días y la pertenencia a colas («Para el hogar #2 · Solo para mí #1»). Un título en las dos colas aparece una sola vez.
+- **Biblioteca** (`view=library`): todo, por fecha de incorporación (o por relevancia mientras se busca).
+
+Los enlaces previos con `status=watchlist` y sin `view` abren «Por ver» (`parseCatalogSearch`), así `/app/watchlist` y los marcadores viejos siguen funcionando.
+
+**Fecha de incorporación.** Es `user_title_state.created_at` del hogar (la fila más antigua visible, `addedAtOf`), no `titles.created_at`: `titles` es global entre hogares y su fecha es la del primer hogar que lo añadió en todo el sistema. La consulta del catálogo ordenaba además por la tabla embebida (`referencedTable`), que no ordena las filas padre. Sin migración: la columna ya existía.
+
+**Prioridad.** Sigue siendo exclusivamente la posición de cada cola (D-19/D-24). Añadir un título lo pone al final de su cola por el trigger (`max+1`), nunca desplaza las demás; «recién añadido» no implica «antes en la cola».
+
+**Movimientos.** `planQueueMove` (puro) traduce «Mover al principio / Subir / Bajar / Mover al final» a la lista completa que exige la RPC de D-20. Principio y final usan los extremos **reales** de la cola aunque haya un filtro activo; subir/bajar intercambian con el vecino visible. `reorderWithSubset` deja de saltar títulos ocultos al llevar algo al primer hueco visible (para el #1 está «Mover al principio»). Mientras se guarda un orden, los controles de esa cola se bloquean: dos reordenamientos de la misma cola nunca viajan a la vez y no pueden llegar desordenados. El fallo revierte el optimista como antes.
+
+**Arreglo de orden.** El array del catálogo solo puede llevar un orden y quedaba ordenado por la última cola adjuntada (la personal), así que la sección del hogar se pintaba —y se enviaba como base a la RPC— en el orden de reserva por fecha. `pendingInScope` ordena ahora cada cola por su propia posición.
+
+**Interfaz.** Las tarjetas de cola cambian los tres botones apilados (↑/↓/asa) por un asa de arrastre (ratón, táctil y teclado vía `KeyboardSensor`) y un menú «⋯» con los movimientos, el cambio de lista y «Empezar a ver / Marcar como visto». Enviar a una lista desde Recientes o la búsqueda usa una sola escritura (`queueTitle`: estado + ámbito a la vez, el trigger ve un único cambio) y el texto de la acción dice qué cambia («Mover a…», «Ver otra vez en…») para no resetear un visto en silencio. Marcar como visto saca el título de la cola sin tocar su nota ni su reseña.
+
+### D-27 (Fase 12): búsqueda local tolerante y TMDB con cancelación real
+
+**Local.** `src/lib/search-text.ts` normaliza (minúsculas, sin tildes ni puntuación, «spiderman» ≈ «Spider-Man»), exige que **todas** las palabras de la consulta coincidan y tolera erratas solo en palabras largas (0 hasta 4 letras, 1 hasta 8, 2 a partir de 9) para no traer resultados irrelevantes. Busca en el título traducido y en el original. Corre en memoria sobre la query cacheada: cero peticiones por tecla.
+
+**Título original.** Requiere persistirlo: migración aditiva `20261202100000_title_original_title.sql` (`titles.original_title` nullable) y parámetro opcional `p_original_title` en `get_or_create_title`, que solo rellena la columna si estaba vacía (el resto de metadatos sigue sin sobrescribirse). El cliente reintenta sin el argumento si la BD aún no tiene la migración. Los títulos existentes se completan la próxima vez que alguien los añade desde TMDB.
+
+**TMDB.** Una sola página de búsqueda muestra primero «En vuestro catálogo» (local, instantáneo) y después «En TMDB» (debounce de 350 ms). `titleSearchOptions` reenvía el `signal` de TanStack Query hasta `fetch`: una búsqueda superada se aborta de verdad, y como cada (tipo, consulta, página) tiene su propia entrada de caché, una respuesta lenta y vieja nunca pisa la actual. Repetir una búsqueda en un minuto sale de caché; al paginar se mantiene la página anterior hasta que llega la nueva. `rankCandidates` adelanta coincidencias exactas o de prefijo (título traducido u original) sin perder el orden de TMDB dentro de cada grupo y quita duplicados. Cada resultado muestra póster, tipo, año, valoración de TMDB (0–10, oculta sin votos) y, si ya está en el catálogo, dónde está; su acción entonces cambia de lista en vez de volver a añadir.
 
 ## Flujo de datos
 

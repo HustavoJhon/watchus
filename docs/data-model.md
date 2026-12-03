@@ -187,7 +187,8 @@ Detalles completos, elenco y créditos, tráilers, proveedores de streaming, rat
    - `insert into titles (...) on conflict (tmdb_id, media_type) do nothing`
    - `select` posterior de la fila canónica y devolución.
    - Dos usuarios que añaden el mismo título a la vez compiten por la misma llave única: el segundo `insert` se convierte en no-op y ambos reciben la misma fila. Sin duplicados posibles.
-3. Estado de usuario: tras el get-or-create, el cliente hace un `upsert` con `onConflict: 'user_id,title_id'` e `ignoreDuplicates` para no tocar un estado existente.
+   - Desde `20261202100000_title_original_title.sql` acepta un `p_original_title` opcional (default null). En conflicto solo actualiza `original_title` si estaba vacío; ningún otro metadato se sobrescribe. La llamada antigua de 8 argumentos sigue resolviendo a la misma función. `execute` solo para `authenticated`.
+3. Estado de usuario: tras el get-or-create, el cliente hace un `upsert` con `onConflict: 'user_id,title_id'` e `ignoreDuplicates` para no tocar un estado existente. El alta indica en qué cola entra (`watch_scope`); si el título ya estaba en el catálogo, la UI no ofrece «añadir» sino cambiar de lista con una sola escritura de estado + ámbito (`queueTitle`).
 
 ## 10. Row Level Security
 
@@ -357,23 +358,27 @@ Check: `display_name` no vacío (`length(btrim(display_name)) > 0`).
 
 #### `titles`
 
-| Columna         | Tipo                         | Notas                       |
-| --------------- | ---------------------------- | --------------------------- |
-| `id`            | uuid PK                      | `default gen_random_uuid()` |
-| `tmdb_id`       | integer not null             |                             |
-| `media_type`    | media_type not null          |                             |
-| `title`         | text not null                |                             |
-| `year`          | integer null                 |                             |
-| `overview`      | text not null default ''     |                             |
-| `poster_path`   | text null                    |                             |
-| `backdrop_path` | text null                    |                             |
-| `genres`        | text[] not null default '{}' |                             |
-| `created_at`    | timestamptz                  | `default now()`             |
+| Columna          | Tipo                         | Notas                       |
+| ---------------- | ---------------------------- | --------------------------- |
+| `id`             | uuid PK                      | `default gen_random_uuid()` |
+| `tmdb_id`        | integer not null             |                             |
+| `media_type`     | media_type not null          |                             |
+| `title`          | text not null                |                             |
+| `year`           | integer null                 |                             |
+| `overview`       | text not null default ''     |                             |
+| `poster_path`    | text null                    |                             |
+| `backdrop_path`  | text null                    |                             |
+| `genres`         | text[] not null default '{}' |                             |
+| `original_title` | text null                    | Fase 12, solo para búsqueda |
+| `created_at`     | timestamptz                  | `default now()`             |
 
 Constraints:
 
 - `UNIQUE (tmdb_id, media_type)` — llave natural "un título una vez".
 - `CHECK (year between 1850 and 2100)` si `year` no es null (sanity).
+- `CHECK (original_title between 1 and 500 chars)` si no es null.
+
+`created_at` es la fecha en que el título entró en el catálogo **global** (el primer hogar que lo añadió). La fecha de incorporación de un hogar es `user_title_state.created_at` (ver D-26).
 
 Índices:
 
