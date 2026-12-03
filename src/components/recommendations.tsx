@@ -369,6 +369,7 @@ function SuggestionCard({
         <Button
           size="sm"
           variant="secondary"
+          className="min-w-0 px-1.5"
           disabled={busy}
           aria-label={`Añadir ${candidate.title} a Hogar`}
           onClick={() => onAdd('shared')}
@@ -379,6 +380,7 @@ function SuggestionCard({
         <Button
           size="sm"
           variant="ghost"
+          className="min-w-0 px-1.5"
           disabled={busy}
           aria-label={`Añadir ${candidate.title} a Para mí`}
           onClick={() => onAdd('personal')}
