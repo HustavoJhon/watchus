@@ -40,22 +40,34 @@ const statusOptions: Array<{ value: StatusFilter; label: string }> = [
 ]
 
 const scopeOptions: Array<{ value: ScopeFilter; label: string }> = [
-  { value: 'all', label: 'Ambas listas' },
+  { value: 'all', label: 'Cualquier lista' },
   { value: 'shared', label: 'Para el hogar' },
   { value: 'personal', label: 'Solo para mí' },
 ]
 
+/** The queue view is «pending» by definition, so it has no status filter. */
+function showsStatus(filters: CatalogFilters): boolean {
+  return filters.view !== 'queue'
+}
+
+/** The scope only narrows titles that can be in a queue. */
+function showsScope(filters: CatalogFilters): boolean {
+  return (
+    filters.view === 'queue' ||
+    scopeFilterApplies({ ...filters, scope: 'shared' })
+  )
+}
+
 /**
  * Count of active filters (type/status/scope/favorites), excluding the search
- * box. The scope only counts while it actually narrows something, i.e. when the
- * status filter is «Pendientes».
+ * box. Filters the current view ignores are not counted.
  */
 function activeFilterCount(filters: CatalogFilters): number {
   let count = 0
   if (filters.type !== 'all') count += 1
-  if (filters.status !== 'all') count += 1
+  if (showsStatus(filters) && filters.status !== 'all') count += 1
   if (filters.favorites !== 'all') count += 1
-  if (scopeFilterApplies(filters)) count += 1
+  if (showsScope(filters) && filters.scope !== 'all') count += 1
   return count
 }
 
@@ -148,10 +160,12 @@ function FilterControls({
         ))}
       </div>
 
-      <StatusMenu filters={filters} onChange={onFiltersChange} />
+      {showsStatus(filters) ? (
+        <StatusMenu filters={filters} onChange={onFiltersChange} />
+      ) : null}
 
-      {/* The scope only means something while looking at pending titles. */}
-      {filters.status === 'watchlist' ? (
+      {/* The scope only means something for titles that can be queued. */}
+      {showsScope(filters) ? (
         <ScopeMenu filters={filters} onChange={onFiltersChange} />
       ) : null}
 
@@ -193,8 +207,8 @@ function ScopeMenu({
 }) {
   const current =
     scopeOptions.find((option) => option.value === filters.scope)?.label ??
-    'Ambas listas'
-  const narrowed = scopeFilterApplies(filters)
+    'Cualquier lista'
+  const narrowed = filters.scope !== 'all'
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
