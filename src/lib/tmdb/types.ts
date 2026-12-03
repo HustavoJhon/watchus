@@ -42,6 +42,7 @@ export interface TmdbSearchPageResponse {
 }
 
 export interface TmdbCredit {
+  id?: number
   name: string
   job?: string
   known_for_department?: string
@@ -115,4 +116,21 @@ export interface TmdbEpisodePointer {
   season_number?: number
   episode_number?: number
   air_date?: string | null
+}
+
+/**
+ * A seed title for recommendations: details with TMDB's own recommendations,
+ * keywords and credits appended, so one request per seed is enough.
+ */
+export interface TmdbSeedDetailResponse extends TmdbDetailResponse {
+  belongs_to_collection?: { id: number; name?: string } | null
+  recommendations?: { results?: TmdbMovieResult[] }
+  /** Movies: `keywords.keywords`; series: `keywords.results`. */
+  keywords?: { keywords?: TmdbGenre[]; results?: TmdbGenre[] }
+}
+
+export interface TmdbCollectionResponse {
+  id: number
+  name?: string
+  parts?: TmdbMovieResult[]
 }
