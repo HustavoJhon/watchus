@@ -218,3 +218,23 @@ export function listCardStatus(
   }
   return { status, text: own }
 }
+
+/**
+ * Titles the viewer finished in a list that are no longer in it, most recent
+ * first: the list's history, from where a title can be queued again. In Hogar
+ * a title only leaves once both finished, so one the partner still has
+ * pending is not «terminado» yet.
+ */
+export function finishedInScope(
+  items: CatalogItem[],
+  scope: WatchlistScope,
+): CatalogItem[] {
+  const completedAt = (item: CatalogItem) =>
+    (scope === 'shared' ? item.ownShared : item.ownPersonal)?.completedAt ?? ''
+  return items
+    .filter((item) => {
+      const own = scope === 'shared' ? item.ownShared : item.ownPersonal
+      return own?.status === 'watched' && !isPendingInScope(item, scope)
+    })
+    .sort((a, b) => (completedAt(a) < completedAt(b) ? 1 : -1))
+}

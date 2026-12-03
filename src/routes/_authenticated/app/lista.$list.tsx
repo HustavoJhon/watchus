@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { FinishedList } from '@/components/finished-list'
 import { ListQueue } from '@/components/list-queue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -189,12 +190,15 @@ function ListPage() {
           </Button>
         </Card>
       ) : (
-        <ListQueue
-          key={scope}
-          scope={scope}
-          items={items}
-          filters={{ q: input, type: search.type }}
-        />
+        <>
+          <ListQueue
+            key={scope}
+            scope={scope}
+            items={items}
+            filters={{ q: input, type: search.type }}
+          />
+          <FinishedList scope={scope} items={items} />
+        </>
       )}
     </div>
   )

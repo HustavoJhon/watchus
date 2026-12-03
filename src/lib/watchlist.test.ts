@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyStatusChange,
+  finishedInScope,
   isInPersonalWatchlist,
   isInSharedWatchlist,
   isPendingInScope,
@@ -352,5 +353,39 @@ describe('listCardStatus', () => {
       status: null,
       text: '',
     })
+  })
+})
+
+describe('finishedInScope', () => {
+  it('lists what left the list, most recently finished first', () => {
+    const early = makeItem({
+      title: makeTitle({ id: 'early' }),
+      ownPersonal: makeParticipation({
+        status: 'watched',
+        completedAt: '2026-01-01T00:00:00Z',
+      }),
+    })
+    const late = makeItem({
+      title: makeTitle({ id: 'late' }),
+      ownPersonal: makeParticipation({
+        status: 'watched',
+        completedAt: '2026-05-01T00:00:00Z',
+      }),
+    })
+    const pending = makePersonalPending()
+    expect(
+      finishedInScope([early, pending, late], 'personal').map(
+        (i) => i.title.id,
+      ),
+    ).toEqual(['late', 'early'])
+  })
+
+  it('keeps a Hogar title out while the partner has it pending', () => {
+    const waiting = makeItem({
+      sharedPosition: 1,
+      ownShared: makeParticipation({ status: 'watched' }),
+      partnerShared: makeParticipation(),
+    })
+    expect(finishedInScope([waiting], 'shared')).toEqual([])
   })
 })
