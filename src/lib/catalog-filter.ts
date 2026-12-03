@@ -1,4 +1,6 @@
 import type { CatalogItem, WatchStatus } from '@/lib/catalog'
+import { prepareQuery, scoreNames } from '@/lib/search-text'
+import type { PreparedQuery } from '@/lib/search-text'
 import { isPendingInScope } from '@/lib/watchlist'
 import type { WatchlistScope } from '@/lib/watchlist'
 
@@ -25,7 +27,10 @@ export interface CatalogFilters {
   status: StatusFilter
   favorites: FavoriteFilter
   scope: ScopeFilter
-  /** Local in-catalog search by title name (no TMDB call). */
+  /**
+   * Local in-catalog search (no TMDB call): translated or original title,
+   * ignoring case and accents, tolerant to small typos.
+   */
   query: string
 }
 
@@ -52,10 +57,48 @@ export function hasActiveFilters(filters: CatalogFilters): boolean {
   )
 }
 
+/**
+ * Names a title can be found by. `original_title` may be missing on a
+ * database that has not run its migration yet, hence the `?? null`.
+ */
+function searchableNames(item: CatalogItem): Array<string | null> {
+  return [item.title.title, item.title.original_title ?? null]
+}
+
+/** Relevance of a catalog item for a prepared query (0 = no match). */
+export function catalogQueryScore(
+  item: CatalogItem,
+  prepared: PreparedQuery,
+): number {
+  return scoreNames(prepared, searchableNames(item))
+}
+
 export function matchesCatalogQuery(item: CatalogItem, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  return item.title.title.toLowerCase().includes(q)
+  const prepared = prepareQuery(query)
+  if (!prepared.normalized) return true
+  return catalogQueryScore(item, prepared) > 0
+}
+
+/**
+ * Sorts search hits by relevance, keeping the incoming order between equally
+ * relevant titles. Only for views whose order is not meaningful in itself:
+ * a queue keeps its priority order while searching, and «Recientes» keeps its
+ * dates.
+ */
+export function rankByQuery(
+  items: CatalogItem[],
+  query: string,
+): CatalogItem[] {
+  const prepared = prepareQuery(query)
+  if (!prepared.normalized) return items
+  return items
+    .map((item, index) => ({
+      item,
+      index,
+      score: catalogQueryScore(item, prepared),
+    }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ item }) => item)
 }
 
 export function matchesCatalogFilters(

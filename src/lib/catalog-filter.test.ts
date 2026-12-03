@@ -6,6 +6,7 @@ import {
   hasActiveFilters,
   matchesCatalogQuery,
   matchesCatalogFilters,
+  rankByQuery,
   scopeFilterApplies,
 } from '@/lib/catalog-filter'
 import type { CatalogFilters } from '@/lib/catalog-filter'
@@ -245,6 +246,60 @@ describe('matchesCatalogQuery', () => {
 
   it('empty query matches everything', () => {
     expect(matchesCatalogQuery(fixture[0], '   ')).toBe(true)
+  })
+
+  it('ignores accents in either direction', () => {
+    const elite = item({ title: title({ title: 'Élite' }) })
+    expect(matchesCatalogQuery(elite, 'elite')).toBe(true)
+    expect(matchesCatalogQuery(fixture[0], 'Interstéllar')).toBe(true)
+  })
+
+  it('tolerates a small typo without matching unrelated titles', () => {
+    expect(matchesCatalogQuery(fixture[0], 'interstelar')).toBe(true)
+    expect(matchesCatalogQuery(fixture[3], 'stranger thigs')).toBe(true)
+    expect(matchesCatalogQuery(fixture[1], 'interstelar')).toBe(false)
+  })
+
+  it('finds a title by its original name', () => {
+    const heist = item({
+      title: title({
+        title: 'La casa de papel',
+        original_title: 'La Casa de Papel',
+      }),
+    })
+    const chihiro = item({
+      title: title({
+        title: 'El viaje de Chihiro',
+        original_title: '千と千尋の神隠し',
+      }),
+    })
+    expect(matchesCatalogQuery(heist, 'casa de papel')).toBe(true)
+    expect(matchesCatalogQuery(chihiro, '千と千尋')).toBe(true)
+  })
+
+  it('still works when the row has no original_title column', () => {
+    const legacy = item()
+    delete (legacy.title as Partial<TitleRow>).original_title
+    expect(matchesCatalogQuery(legacy, 'interstellar')).toBe(true)
+  })
+})
+
+describe('rankByQuery', () => {
+  it('puts the most relevant titles first and keeps ties stable', () => {
+    const dark = item({ title: title({ id: 'dark', title: 'Dark' }) })
+    const darkMatter = item({
+      title: title({ id: 'matter', title: 'Dark Matter' }),
+    })
+    const knight = item({
+      title: title({ id: 'knight', title: 'The Dark Knight' }),
+    })
+    const ranked = rankByQuery([knight, darkMatter, dark], 'dark')
+    expect(ranked.map((i) => i.title.id)).toEqual(['dark', 'matter', 'knight'])
+  })
+
+  it('returns the input untouched for an empty query', () => {
+    const items = [fixture[1], fixture[0]]
+    expect(rankByQuery(items, ' ')).toBe(items)
   })
 })
 
