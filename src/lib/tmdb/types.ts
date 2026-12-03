@@ -20,12 +20,19 @@ export interface TmdbMovieResult {
   media_type?: string
   title?: string
   name?: string
+  /** Title in its original language (movies). */
+  original_title?: string
+  /** Name in its original language (series). */
+  original_name?: string
   overview?: string
   poster_path?: string | null
   backdrop_path?: string | null
   genre_ids?: number[]
   release_date?: string
   first_air_date?: string
+  /** Average user score, 0–10. Meaningless while vote_count is 0. */
+  vote_average?: number
+  vote_count?: number
 }
 
 export interface TmdbSearchPageResponse {

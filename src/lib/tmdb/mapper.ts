@@ -5,11 +5,21 @@ export interface TitleCandidate {
   tmdbId: number
   mediaType: TmdbMediaType
   title: string
+  /**
+   * Title in the original language, or null when TMDB reports none or it is
+   * the same as `title` (nothing extra to search by or show).
+   */
+  originalTitle: string | null
   year: number | null
   overview: string
   posterPath: string | null
   backdropPath: string | null
   genres: string[]
+  /**
+   * TMDB average score on its own 0–10 scale, or null when nobody has voted
+   * yet (TMDB then reports 0, which would read as «terrible»).
+   */
+  voteAverage: number | null
 }
 
 const MIN_YEAR = 1850
@@ -35,12 +45,29 @@ export function resolveGenres(
   })
 }
 
+/** Original title only when it adds something over the translated one. */
+export function distinctOriginalTitle(
+  title: string,
+  original: string | undefined,
+): string | null {
+  const trimmed = original?.trim()
+  if (!trimmed || trimmed === title.trim()) return null
+  return trimmed
+}
+
+/** TMDB's 0–10 average rounded to one decimal; null without votes. */
+export function voteAverageOf(raw: TmdbMovieResult): number | null {
+  if (!raw.vote_count || raw.vote_average == null) return null
+  return Math.round(raw.vote_average * 10) / 10
+}
+
 /** Shape shared by /search results: title vs name, date field differs. */
 function mapResult(
   raw: TmdbMovieResult,
   mediaType: TmdbMediaType,
   genres: ReadonlyMap<number, string>,
   title: string,
+  original: string | undefined,
   date: string | undefined,
 ): TitleCandidate {
   const year = parseYear(date)
@@ -48,11 +75,13 @@ function mapResult(
     tmdbId: raw.id,
     mediaType,
     title,
+    originalTitle: distinctOriginalTitle(title, original),
     year,
     overview: raw.overview ?? '',
     posterPath: raw.poster_path ?? null,
     backdropPath: raw.backdrop_path ?? null,
     genres: resolveGenres(raw.genre_ids, genres),
+    voteAverage: voteAverageOf(raw),
   }
 }
 
@@ -65,6 +94,7 @@ export function mapMovieToCandidate(
     'movie',
     genres,
     raw.title ?? raw.name ?? '',
+    raw.original_title ?? raw.original_name,
     raw.release_date,
   )
 }
@@ -78,6 +108,7 @@ export function mapTvToCandidate(
     'tv',
     genres,
     raw.name ?? raw.title ?? '',
+    raw.original_name ?? raw.original_title,
     raw.first_air_date,
   )
 }

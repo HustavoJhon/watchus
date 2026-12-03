@@ -56,6 +56,9 @@ describe('mapMovieToCandidate', () => {
         backdrop_path: '/backdrop.jpg',
         genre_ids: [18],
         release_date: '2014-11-05',
+        original_title: 'Interstellar',
+        vote_average: 8.456,
+        vote_count: 35000,
       },
       genres,
     )
@@ -63,12 +66,34 @@ describe('mapMovieToCandidate', () => {
       tmdbId: 157336,
       mediaType: 'movie',
       title: 'Interstellar',
+      originalTitle: null,
       year: 2014,
       overview: 'Una misión interestelar.',
       posterPath: '/poster.jpg',
       backdropPath: '/backdrop.jpg',
       genres: ['Drama'],
+      voteAverage: 8.5,
     })
+  })
+
+  it('keeps the original title only when it differs', () => {
+    const candidate = mapMovieToCandidate(
+      {
+        id: 129,
+        title: 'El viaje de Chihiro',
+        original_title: '千と千尋の神隠し',
+      },
+      genres,
+    )
+    expect(candidate.originalTitle).toBe('千と千尋の神隠し')
+  })
+
+  it('reports no score while nobody has voted', () => {
+    const candidate = mapMovieToCandidate(
+      { id: 2, title: 'Estreno', vote_average: 0, vote_count: 0 },
+      genres,
+    )
+    expect(candidate.voteAverage).toBeNull()
   })
 
   it('falls back to empty strings and nulls for missing fields', () => {
@@ -94,6 +119,19 @@ describe('mapTvToCandidate', () => {
     expect(candidate.mediaType).toBe('tv')
     expect(candidate.title).toBe('Breaking Bad')
     expect(candidate.year).toBe(2008)
+    expect(candidate.originalTitle).toBeNull()
+  })
+
+  it('uses original_name for series', () => {
+    const candidate = mapTvToCandidate(
+      {
+        id: 71446,
+        name: 'La casa de papel',
+        original_name: 'La Casa de Papel',
+      },
+      new Map(),
+    )
+    expect(candidate.originalTitle).toBe('La Casa de Papel')
   })
 })
 
