@@ -121,8 +121,8 @@ describe('watchlistCountLabel', () => {
 
 describe('watchlistScopeLabel', () => {
   it('labels both queues', () => {
-    expect(watchlistScopeLabel('shared')).toBe('Para el hogar')
-    expect(watchlistScopeLabel('personal')).toBe('Solo para mí')
+    expect(watchlistScopeLabel('shared')).toBe('Hogar')
+    expect(watchlistScopeLabel('personal')).toBe('Para mí')
   })
 })
 
@@ -174,17 +174,17 @@ describe('queue order after attaching both queues', () => {
 describe('queueSendOptions', () => {
   it('offers both queues for a title not in the catalog', () => {
     expect(queueSendOptions(null)).toEqual([
-      { scope: 'shared', label: 'Añadir a Para el hogar' },
-      { scope: 'personal', label: 'Añadir a Solo para mí' },
+      { scope: 'shared', label: 'Añadir a Hogar' },
+      { scope: 'personal', label: 'Añadir a Para mí' },
     ])
   })
 
   it('offers only the queue a pending title is not in, as a move', () => {
     expect(queueSendOptions(makeSharedPending())).toEqual([
-      { scope: 'personal', label: 'Mover a Solo para mí' },
+      { scope: 'personal', label: 'Mover a Para mí' },
     ])
     expect(queueSendOptions(makePersonalPending())).toEqual([
-      { scope: 'shared', label: 'Mover a Para el hogar' },
+      { scope: 'shared', label: 'Mover a Hogar' },
     ])
   })
 
@@ -201,10 +201,10 @@ describe('queueSendOptions', () => {
   it('says explicitly when a watched or ongoing title changes state', () => {
     expect(
       queueSendOptions(makeItem({ ownStatus: 'watched' })).map((o) => o.label),
-    ).toEqual(['Ver otra vez en Para el hogar', 'Ver otra vez en Solo para mí'])
+    ).toEqual(['Ver otra vez en Hogar', 'Ver otra vez en Para mí'])
     expect(
       queueSendOptions(makeItem({ ownStatus: 'watching' })).map((o) => o.label),
-    ).toEqual(['Pasar a Para el hogar', 'Pasar a Solo para mí'])
+    ).toEqual(['Pasar a Hogar', 'Pasar a Para mí'])
   })
 
   it('treats a partner-only household title as already in that queue', () => {
@@ -213,7 +213,7 @@ describe('queueSendOptions', () => {
       partnerScope: 'shared',
     })
     expect(queueSendOptions(partnerShared)).toEqual([
-      { scope: 'personal', label: 'Añadir a Solo para mí' },
+      { scope: 'personal', label: 'Añadir a Para mí' },
     ])
   })
 })

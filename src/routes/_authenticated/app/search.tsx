@@ -137,7 +137,7 @@ function SearchPage() {
         <p className="rounded-lg bg-muted/40 p-8 text-center text-sm text-muted-foreground">
           Escribe el nombre de una película o serie. Verás primero lo que ya
           tenéis en el catálogo y debajo los resultados de TMDB, desde donde
-          puedes añadirlo a «Para el hogar» o a «Solo para mí».
+          puedes añadirlo a Hogar o a Para mí.
         </p>
       ) : (
         <>

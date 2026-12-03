@@ -69,7 +69,7 @@ function AuthenticatedLayout() {
                 <DropdownMenuItem asChild>
                   <Link to="/app/hogar">
                     <UsersIcon />
-                    Hogar
+                    Pareja e invitación
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem

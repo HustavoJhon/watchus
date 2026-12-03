@@ -152,7 +152,7 @@ describe('placementLabel', () => {
           personalPosition: 1,
         }),
       ),
-    ).toBe('Para el hogar #2 · Solo para mí #1')
+    ).toBe('Hogar #2 · Para mí #1')
   })
 
   it('falls back to the state for titles in no queue', () => {

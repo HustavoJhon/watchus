@@ -163,7 +163,7 @@ const statusPlacement: Record<string, string> = {
 
 /**
  * Where a catalog title is, in a few words: its queues with positions, or its
- * state when it is in no queue. «Para el hogar #2 · Solo para mí #1», «Visto».
+ * state when it is in no queue. «Hogar #2 · Para mí #1», «Visto».
  */
 export function placementLabel(item: CatalogItem): string {
   const memberships = queueMemberships(item)
