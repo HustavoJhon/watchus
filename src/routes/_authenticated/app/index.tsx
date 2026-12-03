@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth'
 import { useAllReviews, useCatalog, useHouseholdContext } from '@/lib/queries'
 import type { CatalogItem } from '@/lib/catalog'
 import type { ReviewRow } from '@/lib/reviews'
+import { catalogSearch } from '@/lib/catalog-filter'
 import { formatRelativeTime } from '@/lib/format'
 import { watchlistSections } from '@/lib/watchlist'
 
@@ -68,13 +69,7 @@ function buildActivity(
 
 const watchlistUrl = {
   to: '/app/catalog',
-  search: {
-    type: 'all' as const,
-    status: 'watchlist' as const,
-    favorites: 'all' as const,
-    scope: 'all' as const,
-    query: '',
-  },
+  search: catalogSearch({ view: 'queue' }),
 }
 
 function DashboardPage() {

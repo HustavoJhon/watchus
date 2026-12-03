@@ -19,6 +19,7 @@ import {
   filterCatalog,
   hasActiveFilters,
   countLabelOf,
+  parseCatalogSearch,
   type CatalogFilters,
 } from '@/lib/catalog-filter'
 import { reorderWithSubset } from '@/lib/catalog-order'
@@ -34,22 +35,7 @@ import { useCatalogRealtime } from '@/lib/use-catalog-realtime'
 import { toast } from '@/lib/toast'
 
 export const Route = createFileRoute('/_authenticated/app/catalog')({
-  validateSearch: (search: Record<string, unknown>): CatalogFilters => ({
-    type: search.type === 'movie' || search.type === 'tv' ? search.type : 'all',
-    status:
-      search.status === 'watchlist' ||
-      search.status === 'watching' ||
-      search.status === 'watched' ||
-      search.status === 'none'
-        ? search.status
-        : 'all',
-    favorites: search.favorites === 'favorites' ? 'favorites' : 'all',
-    scope:
-      search.scope === 'shared' || search.scope === 'personal'
-        ? search.scope
-        : 'all',
-    query: typeof search.query === 'string' ? search.query : '',
-  }),
+  validateSearch: parseCatalogSearch,
   component: CatalogPage,
 })
 
@@ -67,7 +53,12 @@ function CatalogPage() {
     ...searchParams,
   }
   const items = catalogQuery.data ?? []
-  const filtered = filterCatalog(items, filters)
+  const isWatchlist = filters.view === 'queue'
+  // The queue view always means «pending»: its sections are the two queues.
+  const filtered = filterCatalog(
+    items,
+    isWatchlist ? { ...filters, status: 'watchlist', scope: 'all' } : filters,
+  )
   const hasFilters = hasActiveFilters(filters)
   const sections = watchlistSections(items)
 
@@ -87,6 +78,7 @@ function CatalogPage() {
       void navigate({
         to: '/app/catalog',
         search: {
+          view: filters.view,
           type: filters.type,
           status: filters.status,
           favorites: filters.favorites,
@@ -106,6 +98,7 @@ function CatalogPage() {
     filters.status,
     filters.favorites,
     filters.scope,
+    filters.view,
   ])
 
   function setFilters(next: Partial<CatalogFilters>) {
@@ -118,8 +111,6 @@ function CatalogPage() {
   function resetFilters() {
     void navigate({ to: '/app/catalog', search: DEFAULT_FILTERS })
   }
-
-  const isWatchlist = filters.status === 'watchlist'
 
   /**
    * The two queues are separate, so reordering only ever submits the queue

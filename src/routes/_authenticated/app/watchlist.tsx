@@ -1,21 +1,16 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { catalogSearch } from '@/lib/catalog-filter'
 
 /**
  * The pending queues (shared order + personal order, drag & drop) now live
- * inside Catálogo under the «Pendientes» filter. The route stays so old links
- * and deep links keep working: `/app/watchlist` → `/app/catalog?status=watchlist`.
+ * inside Catálogo, in the «Por ver» view. The route stays so old links
+ * and deep links keep working: `/app/watchlist` → `/app/catalog?view=queue`.
  */
 export const Route = createFileRoute('/_authenticated/app/watchlist')({
   beforeLoad: () => {
     throw redirect({
       to: '/app/catalog',
-      search: {
-        type: 'all',
-        status: 'watchlist',
-        favorites: 'all',
-        scope: 'all',
-        query: '',
-      },
+      search: catalogSearch({ view: 'queue' }),
     })
   },
   component: () => null,

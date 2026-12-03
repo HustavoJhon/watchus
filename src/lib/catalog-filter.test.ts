@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_FILTERS,
+  catalogSearch,
   countLabelOf,
   filterCatalog,
   hasActiveFilters,
   matchesCatalogQuery,
   matchesCatalogFilters,
+  parseCatalogSearch,
   rankByQuery,
   scopeFilterApplies,
 } from '@/lib/catalog-filter'
@@ -317,7 +319,7 @@ describe('hasActiveFilters', () => {
     expect(hasActiveFilters({ ...DEFAULT_FILTERS, query: 'd' })).toBe(true)
   })
 
-  it('counts the scope only while filtering by pending', () => {
+  it('counts the scope while it narrows something', () => {
     expect(
       hasActiveFilters({
         ...DEFAULT_FILTERS,
@@ -325,11 +327,8 @@ describe('hasActiveFilters', () => {
         scope: 'shared',
       }),
     ).toBe(true)
-    // The scope is inert outside «Pendientes», so it adds nothing here: the
-    // status alone already makes these active.
-    expect(hasActiveFilters({ ...DEFAULT_FILTERS, scope: 'shared' })).toBe(
-      false,
-    )
+    // With «Todos» the scope narrows to one queue, so it is a real filter.
+    expect(hasActiveFilters({ ...DEFAULT_FILTERS, scope: 'shared' })).toBe(true)
     expect(
       hasActiveFilters({
         ...DEFAULT_FILTERS,
@@ -398,7 +397,101 @@ describe('scopeFilterApplies', () => {
         scope: 'personal',
       }),
     ).toBe(true)
-    expect(scopeFilterApplies({ ...allFilters, scope: 'shared' })).toBe(false)
+    expect(scopeFilterApplies({ ...allFilters, scope: 'shared' })).toBe(true)
+    expect(
+      scopeFilterApplies({ ...allFilters, status: 'watched', scope: 'shared' }),
+    ).toBe(false)
+  })
+})
+
+describe('combined filters', () => {
+  const ids = (items: CatalogItem[]) => items.map((i) => i.title.id)
+
+  it('narrows to a queue with «Todos» as status', () => {
+    expect(
+      ids(filterCatalog(scopeFixture, { ...allFilters, scope: 'personal' })),
+    ).toEqual(['s2'])
+    expect(
+      ids(filterCatalog(scopeFixture, { ...allFilters, scope: 'shared' })),
+    ).toEqual(['s1', 's4'])
+  })
+
+  it('combines type, favorites, scope and search', () => {
+    const mixed: CatalogItem[] = [
+      item({
+        title: title({ id: 'a', title: 'Élite', media_type: 'tv' }),
+        ownStatus: 'watchlist',
+        ownScope: 'shared',
+        ownFavorite: true,
+      }),
+      item({
+        title: title({ id: 'b', title: 'Elite Squad', media_type: 'movie' }),
+        ownStatus: 'watchlist',
+        ownScope: 'shared',
+        ownFavorite: true,
+      }),
+      item({
+        title: title({ id: 'c', title: 'Élite', media_type: 'tv' }),
+        ownStatus: 'watchlist',
+        ownScope: 'personal',
+        ownFavorite: true,
+      }),
+      item({
+        title: title({ id: 'd', title: 'Élite', media_type: 'tv' }),
+        ownStatus: 'watchlist',
+        ownScope: 'shared',
+        ownFavorite: false,
+      }),
+    ]
+    expect(
+      ids(
+        filterCatalog(mixed, {
+          ...allFilters,
+          type: 'tv',
+          favorites: 'favorites',
+          scope: 'shared',
+          query: 'elite',
+        }),
+      ),
+    ).toEqual(['a'])
+  })
+
+  it('never reorders: filtering keeps the incoming order', () => {
+    const reversed = [...fixture].reverse()
+    const result = filterCatalog(reversed, allFilters)
+    expect(ids(result)).toEqual(ids(reversed))
+  })
+})
+
+describe('parseCatalogSearch', () => {
+  it('falls back to defaults for unknown values', () => {
+    expect(
+      parseCatalogSearch({ view: 'x', type: 'book', status: 1, scope: 'y' }),
+    ).toEqual(DEFAULT_FILTERS)
+  })
+
+  it('opens the queue view for legacy «Pendientes» links', () => {
+    expect(
+      parseCatalogSearch({ status: 'watchlist', scope: 'personal' }),
+    ).toEqual({ ...DEFAULT_FILTERS, view: 'queue', scope: 'personal' })
+  })
+
+  it('respects an explicit view', () => {
+    expect(
+      parseCatalogSearch({ view: 'library', status: 'watchlist' }),
+    ).toMatchObject({ view: 'library', status: 'watchlist' })
+    expect(parseCatalogSearch({ view: 'recent', query: 'dune' })).toMatchObject(
+      { view: 'recent', query: 'dune' },
+    )
+  })
+})
+
+describe('catalogSearch', () => {
+  it('fills every key from the defaults', () => {
+    expect(catalogSearch({ view: 'queue' })).toEqual({
+      ...DEFAULT_FILTERS,
+      view: 'queue',
+    })
   })
 })
 

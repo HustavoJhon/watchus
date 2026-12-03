@@ -17,12 +17,26 @@ export type StatusFilter = 'all' | 'none' | WatchStatus
 export type FavoriteFilter = 'all' | 'favorites'
 
 /**
- * Which pending queue to show: `all` (both), the household queue or the
- * viewer's personal one. Only meaningful together with status === 'watchlist'.
+ * Which pending queue to narrow to: `all` (no narrowing), the household queue
+ * or the viewer's personal one. Combines with «Todos» and «Pendientes»; it is
+ * inert for the other statuses, which by definition are in no queue.
  */
 export type ScopeFilter = 'all' | WatchlistScope
 
+/**
+ * How the catalog is organized on screen. Three independent questions:
+ *   - `library`: everything we have (newest incorporation first).
+ *   - `queue`:   what to watch next, in each queue's priority order.
+ *   - `recent`:  what was just added, by incorporation date.
+ * Priority (queue) and recency (incorporation date) are never mixed: adding a
+ * title recently does not move it up any queue.
+ */
+export type CatalogView = 'library' | 'queue' | 'recent'
+
+export const CATALOG_VIEWS: CatalogView[] = ['queue', 'recent', 'library']
+
 export interface CatalogFilters {
+  view: CatalogView
   type: MediaTypeFilter
   status: StatusFilter
   favorites: FavoriteFilter
@@ -35,6 +49,7 @@ export interface CatalogFilters {
 }
 
 export const DEFAULT_FILTERS: CatalogFilters = {
+  view: 'library',
   type: 'all',
   status: 'all',
   favorites: 'all',
@@ -42,9 +57,72 @@ export const DEFAULT_FILTERS: CatalogFilters = {
   query: '',
 }
 
-/** The scope filter only narrows pending titles, so it is inert otherwise. */
+/**
+ * Builds the full search object for a link into the catalog, so every caller
+ * only spells out what differs from the defaults.
+ */
+export function catalogSearch(
+  patch: Partial<CatalogFilters> = {},
+): CatalogFilters {
+  return { ...DEFAULT_FILTERS, ...patch }
+}
+
+function oneOf<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  fallback: T,
+): T {
+  return typeof value === 'string' &&
+    (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback
+}
+
+/**
+ * Validates the catalog's URL search params. Unknown values fall back to the
+ * defaults. Links from before views existed (`/app/watchlist`, the dashboard)
+ * used `status=watchlist` to mean «the queues»; without an explicit `view` they
+ * still open the queue view.
+ */
+export function parseCatalogSearch(
+  search: Record<string, unknown>,
+): CatalogFilters {
+  const status = oneOf<StatusFilter>(
+    search.status,
+    ['all', 'none', 'watchlist', 'watching', 'watched'],
+    'all',
+  )
+  const legacyQueue = search.view === undefined && status === 'watchlist'
+  return {
+    view: legacyQueue
+      ? 'queue'
+      : oneOf<CatalogView>(search.view, CATALOG_VIEWS, 'library'),
+    type: oneOf<MediaTypeFilter>(search.type, ['all', 'movie', 'tv'], 'all'),
+    status: legacyQueue ? 'all' : status,
+    favorites: oneOf<FavoriteFilter>(
+      search.favorites,
+      ['all', 'favorites'],
+      'all',
+    ),
+    scope: oneOf<ScopeFilter>(
+      search.scope,
+      ['all', 'shared', 'personal'],
+      'all',
+    ),
+    query: typeof search.query === 'string' ? search.query : '',
+  }
+}
+
+/**
+ * The scope narrows to one queue's pending titles. It combines with «Todos»
+ * and «Pendientes»; with «Viendo», «Vistos» or «Sin estado» it is inert,
+ * because those titles are in no queue.
+ */
 export function scopeFilterApplies(filters: CatalogFilters): boolean {
-  return filters.status === 'watchlist' && filters.scope !== 'all'
+  return (
+    filters.scope !== 'all' &&
+    (filters.status === 'all' || filters.status === 'watchlist')
+  )
 }
 
 export function hasActiveFilters(filters: CatalogFilters): boolean {
@@ -108,7 +186,7 @@ export function matchesCatalogFilters(
   if (filters.type !== 'all' && item.title.media_type !== filters.type) {
     return false
   }
-  if (filters.status === 'watchlist' && filters.scope !== 'all') {
+  if (scopeFilterApplies(filters) && filters.scope !== 'all') {
     // When a queue is selected it owns the meaning of «Pendientes»: the
     // household queue also holds whatever the partner has pending as shared,
     // which the plain own-status check below would hide.
@@ -190,7 +268,7 @@ export function countLabelOf(
     parts.push(statusWord)
   }
 
-  if (filters.status === 'watchlist' && filters.scope !== 'all') {
+  if (scopeFilterApplies(filters)) {
     parts.push(filters.scope === 'shared' ? 'del hogar' : 'solo para mí')
   }
 

@@ -17,6 +17,7 @@ import { ReviewsSection } from '@/components/reviews'
 import { EpisodesSection } from '@/components/episodes'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth'
+import { catalogSearch } from '@/lib/catalog-filter'
 import { useCatalog, useCatalogMutations } from '@/lib/queries'
 import type { WatchScope, WatchStatus } from '@/lib/catalog'
 import { formatShortDate } from '@/lib/format'
@@ -289,13 +290,7 @@ function TitleDetailPage() {
                   onRemoved={() =>
                     void navigate({
                       to: '/app/catalog',
-                      search: {
-                        type: 'all',
-                        status: 'all',
-                        favorites: 'all',
-                        scope: 'all',
-                        query: '',
-                      },
+                      search: catalogSearch(),
                     })
                   }
                   trigger={
