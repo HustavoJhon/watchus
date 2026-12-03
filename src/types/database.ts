@@ -323,6 +323,54 @@ export type Database = {
           },
         ]
       }
+      watch_progress: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          scope: Database['public']['Enums']['watch_scope']
+          started_at: string | null
+          status: Database['public']['Enums']['watch_status']
+          title_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          scope: Database['public']['Enums']['watch_scope']
+          started_at?: string | null
+          status?: Database['public']['Enums']['watch_status']
+          title_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          scope?: Database['public']['Enums']['watch_scope']
+          started_at?: string | null
+          status?: Database['public']['Enums']['watch_status']
+          title_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'watch_progress_title_id_fkey'
+            columns: ['title_id']
+            isOneToOne: false
+            referencedRelation: 'titles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'watch_progress_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -342,6 +390,13 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      add_title_to_list: {
+        Args: {
+          p_scope: Database['public']['Enums']['watch_scope']
+          p_title_id: string
+        }
+        Returns: undefined
       }
       create_household: {
         Args: { household_name: string }
@@ -409,12 +464,29 @@ export type Database = {
         Args: { p_title_id: string }
         Returns: boolean
       }
+      remove_title_from_list: {
+        Args: {
+          p_scope: Database['public']['Enums']['watch_scope']
+          p_title_id: string
+        }
+        Returns: undefined
+      }
       reorder_household_watchlist: {
         Args: { p_ordered_title_ids: string[] }
         Returns: undefined
       }
       reorder_personal_watchlist: {
         Args: { p_ordered_title_ids: string[] }
+        Returns: undefined
+      }
+      set_title_status: {
+        Args: {
+          p_clear_completion?: boolean
+          p_completed_on?: string
+          p_scope: Database['public']['Enums']['watch_scope']
+          p_status: Database['public']['Enums']['watch_status']
+          p_title_id: string
+        }
         Returns: undefined
       }
     }
