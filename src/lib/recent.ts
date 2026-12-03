@@ -1,6 +1,10 @@
 import { addedAtOf } from '@/lib/catalog'
 import type { CatalogItem } from '@/lib/catalog'
-import { isInPersonalWatchlist, isInSharedWatchlist } from '@/lib/watchlist'
+import {
+  isInPersonalWatchlist,
+  isInSharedWatchlist,
+  watchlistScopeLabel,
+} from '@/lib/watchlist'
 import type { WatchlistScope } from '@/lib/watchlist'
 
 /**
@@ -130,4 +134,47 @@ export function queueMemberships(item: CatalogItem): QueueMembership[] {
     memberships.push({ scope: 'personal', position: item.personalPosition })
   }
   return memberships
+}
+
+/** Key that identifies a title the way TMDB and `titles` do. */
+export function tmdbKey(tmdbId: number, mediaType: string): string {
+  return `${tmdbId}:${mediaType}`
+}
+
+/**
+ * Index of the catalog by TMDB identity, so a TMDB search result can be
+ * recognized as «already ours» and offered a change of list instead of a
+ * second add. (A second add could not duplicate anything anyway: the server
+ * get-or-creates the title and the state row has a primary key.)
+ */
+export function indexByTmdb(items: CatalogItem[]): Map<string, CatalogItem> {
+  return new Map(
+    items.map((item) => [
+      tmdbKey(item.title.tmdb_id, item.title.media_type),
+      item,
+    ]),
+  )
+}
+
+const statusPlacement: Record<string, string> = {
+  watching: 'Viendo',
+  watched: 'Visto',
+}
+
+/**
+ * Where a catalog title is, in a few words: its queues with positions, or its
+ * state when it is in no queue. «Para el hogar #2 · Solo para mí #1», «Visto».
+ */
+export function placementLabel(item: CatalogItem): string {
+  const memberships = queueMemberships(item)
+  if (memberships.length > 0) {
+    return memberships
+      .map((membership) =>
+        membership.position != null
+          ? `${watchlistScopeLabel(membership.scope)} #${membership.position}`
+          : watchlistScopeLabel(membership.scope),
+      )
+      .join(' · ')
+  }
+  return (item.ownStatus && statusPlacement[item.ownStatus]) ?? 'En tu catálogo'
 }

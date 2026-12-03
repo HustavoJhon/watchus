@@ -3,7 +3,9 @@ import {
   addedLabel,
   daysAgo,
   groupRecent,
+  indexByTmdb,
   isNewlyAdded,
+  placementLabel,
   queueMemberships,
   recentBucket,
   sortByAddedAt,
@@ -122,5 +124,40 @@ describe('queueMemberships', () => {
       queueMemberships(makePersonalPending({ personalPosition: 3 })),
     ).toEqual([{ scope: 'personal', position: 3 }])
     expect(queueMemberships(makeItem({ ownStatus: 'watched' }))).toEqual([])
+  })
+})
+
+describe('indexByTmdb', () => {
+  it('recognizes a TMDB result already in the catalog, per media type', () => {
+    const movie = makeItem({
+      title: makeTitle({ tmdb_id: 42, media_type: 'movie' }),
+    })
+    const index = indexByTmdb([movie])
+    expect(index.get('42:movie')).toBe(movie)
+    // Same TMDB id as a series is a different title.
+    expect(index.get('42:tv')).toBeUndefined()
+  })
+})
+
+describe('placementLabel', () => {
+  it('lists queue memberships with positions', () => {
+    expect(
+      placementLabel(
+        makeItem({
+          ownStatus: 'watchlist',
+          ownScope: 'personal',
+          partnerStatus: 'watchlist',
+          partnerScope: 'shared',
+          sharedPosition: 2,
+          personalPosition: 1,
+        }),
+      ),
+    ).toBe('Para el hogar #2 · Solo para mí #1')
+  })
+
+  it('falls back to the state for titles in no queue', () => {
+    expect(placementLabel(makeItem({ ownStatus: 'watched' }))).toBe('Visto')
+    expect(placementLabel(makeItem({ ownStatus: 'watching' }))).toBe('Viendo')
+    expect(placementLabel(makeItem())).toBe('En tu catálogo')
   })
 })
