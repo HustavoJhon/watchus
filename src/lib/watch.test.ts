@@ -1,62 +1,67 @@
 import { describe, expect, it } from 'vitest'
 import { getWatchTonightCandidates, pickWatchTonight } from '@/lib/watch'
-import { makeItem, makeTitle } from '@/lib/testing'
+import { makeItem, makeParticipation, makeTitle } from '@/lib/testing'
 
 const bothPending = makeItem({
   title: makeTitle({ tmdb_id: 1 }),
-  ownStatus: 'watchlist',
-  partnerStatus: 'watchlist',
-})
-const onePending = makeItem({
-  title: makeTitle({ tmdb_id: 2 }),
-  ownStatus: 'watchlist',
-  partnerStatus: null,
-})
-const partnerPending = makeItem({
-  title: makeTitle({ tmdb_id: 3 }),
-  ownStatus: null,
-  partnerStatus: 'watchlist',
-})
-const bothWatched = makeItem({
-  title: makeTitle({ tmdb_id: 4 }),
-  ownStatus: 'watched',
-  partnerStatus: 'watched',
+  sharedPosition: 2,
+  ownShared: makeParticipation(),
+  partnerShared: makeParticipation(),
 })
 const ownWatched = makeItem({
   title: makeTitle({ tmdb_id: 5 }),
-  ownStatus: 'watched',
-  partnerStatus: 'watchlist',
+  sharedPosition: 1,
+  ownShared: makeParticipation({ status: 'watched' }),
+  partnerShared: makeParticipation(),
 })
+const partnerWatched = makeItem({
+  title: makeTitle({ tmdb_id: 3 }),
+  sharedPosition: 3,
+  ownShared: makeParticipation(),
+  partnerShared: makeParticipation({ status: 'watched' }),
+})
+const bothWatched = makeItem({
+  title: makeTitle({ tmdb_id: 4 }),
+  ownShared: makeParticipation({ status: 'watched' }),
+  partnerShared: makeParticipation({ status: 'watched' }),
+})
+const onlyMine = makeItem({
+  title: makeTitle({ tmdb_id: 2 }),
+  personalPosition: 1,
+  ownPersonal: makeParticipation(),
+})
+const onePending = ownWatched
+const partnerPending = partnerWatched
 const unwatched = makeItem({ title: makeTitle({ tmdb_id: 6 }) })
 
 describe('getWatchTonightCandidates', () => {
-  it('prefers titles both have in their watchlist', () => {
-    const candidates = getWatchTonightCandidates([
-      onePending,
-      bothPending,
-      partnerPending,
+  it('prefers Hogar titles nobody has finished', () => {
+    expect(
+      getWatchTonightCandidates([ownWatched, bothPending, partnerWatched]),
+    ).toEqual([bothPending])
+  })
+
+  it('falls back to anything still in Hogar, in list order', () => {
+    expect(getWatchTonightCandidates([partnerWatched, ownWatched])).toEqual([
+      ownWatched,
+      partnerWatched,
     ])
-    expect(candidates).toEqual([bothPending])
   })
 
-  it('falls back to titles where at least one member has it pending', () => {
-    const candidates = getWatchTonightCandidates([onePending, partnerPending])
-    expect(candidates).toEqual([onePending, partnerPending])
+  it('excludes titles both finished (they left Hogar)', () => {
+    expect(getWatchTonightCandidates([bothWatched, bothPending])).toEqual([
+      bothPending,
+    ])
   })
 
-  it('excludes titles already watched by both', () => {
-    const candidates = getWatchTonightCandidates([bothWatched, onePending])
-    expect(candidates).toEqual([onePending])
+  it('uses the viewer own Para mí when Hogar is empty', () => {
+    expect(getWatchTonightCandidates([onlyMine, bothWatched])).toEqual([
+      onlyMine,
+    ])
   })
 
-  it('keeps titles one member watched if the other still has them pending', () => {
-    const candidates = getWatchTonightCandidates([ownWatched, bothWatched])
-    expect(candidates).toEqual([ownWatched])
-  })
-
-  it('ignores titles without any pending state', () => {
-    const candidates = getWatchTonightCandidates([unwatched, bothWatched])
-    expect(candidates).toEqual([])
+  it('ignores titles outside both lists', () => {
+    expect(getWatchTonightCandidates([unwatched, bothWatched])).toEqual([])
   })
 })
 

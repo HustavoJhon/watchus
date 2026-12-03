@@ -1,23 +1,23 @@
 import type { CatalogItem } from '@/lib/catalog'
-import { watchedByBoth } from '@/lib/catalog'
+import { pendingInScope } from '@/lib/watchlist'
 
 /**
- * Candidates for "¿Qué vemos hoy?", deterministic on the catalog:
- * 1. titles both members have in their watchlist, else
- * 2. titles where at least one member has it pending.
- * Titles already watched by both are always excluded.
+ * Candidates for «¿Qué vemos hoy?», deterministic on the lists and in their
+ * priority order:
+ * 1. Hogar titles nobody has finished yet (to start together), else
+ * 2. any title still in Hogar (someone has it pending), else
+ * 3. the viewer's own Para mí.
  */
 export function getWatchTonightCandidates(items: CatalogItem[]): CatalogItem[] {
-  const notWatchedByBoth = items.filter((item) => !watchedByBoth(item))
-  const sharedPending = notWatchedByBoth.filter(
+  const hogar = pendingInScope(items, 'shared')
+  const fresh = hogar.filter(
     (item) =>
-      item.ownStatus === 'watchlist' && item.partnerStatus === 'watchlist',
+      item.ownShared?.status !== 'watched' &&
+      item.partnerShared?.status !== 'watched',
   )
-  if (sharedPending.length > 0) return sharedPending
-  return notWatchedByBoth.filter(
-    (item) =>
-      item.ownStatus === 'watchlist' || item.partnerStatus === 'watchlist',
-  )
+  if (fresh.length > 0) return fresh
+  if (hogar.length > 0) return hogar
+  return pendingInScope(items, 'personal')
 }
 
 /**
