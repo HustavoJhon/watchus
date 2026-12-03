@@ -303,9 +303,40 @@ Cola privada, ámbito `personal`. RLS estricta por usuario:
 
 La pareja del hogar queda fuera: `user_id = auth.uid()` nunca puede ser cierto con el id de otro miembro, así que la cola es opaca para ella. El reordenamiento pasa por `reorder_personal_watchlist(uuid[])`.
 
+### `watch_progress` (Fase 13)
+
+Participación de una persona en una lista (`scope`: `shared` = Hogar, `personal` = Para mí). PK `(user_id, title_id, scope)`.
+
+| Operación            | Política                                                                |
+| -------------------- | ----------------------------------------------------------------------- |
+| SELECT               | `user_id = auth.uid() OR (scope = 'shared' AND user_id in (mi pareja))` |
+| INSERT/UPDATE/DELETE | Ninguna: sin permisos para `authenticated`. Solo vía RPC.               |
+
+RPCs (`security definer`, `auth.uid()`, permisos solo para `authenticated`):
+
+- `add_title_to_list(p_title_id, p_scope)`: al final de la lista; en Hogar crea la participación de cada miembro sin reiniciar lo que la pareja ya terminó. Volver a añadir algo terminado es un nuevo visionado: conserva `completed_at`, notas y reseñas.
+- `set_title_status(p_title_id, p_scope, p_status, p_completed_on?, p_clear_completion?)`: solo la participación propia. Fecha de visto entre 1900 y mañana (hoy = hora real; otro día = mediodía UTC).
+- `remove_title_from_list(p_title_id, p_scope)`: Para mí borra la participación propia; Hogar la de todos salvo que la pareja ya haya empezado (error).
+
+Un trigger mantiene las colas (sección D-23) y el **resumen** de `user_title_state` (`watch_status`, `watch_scope`, `watched_at`). Cobertura: `13_watch_progress_lists.sql`.
+
+### `episode_progress` (Fase 13)
+
+Un episodio visto por persona y lista. PK `(user_id, title_id, scope, tmdb_episode_id)`, único `(user_id, title_id, scope, season_number, episode_number)`, FK `(user_id, title_id, scope)` → `watch_progress` con `on delete cascade`.
+
+| Operación            | Política                                                          |
+| -------------------- | ----------------------------------------------------------------- |
+| SELECT               | Igual que `watch_progress`: lo propio y lo `shared` de la pareja. |
+| INSERT/UPDATE/DELETE | Ninguna. Solo vía `set_episodes_watched`.                         |
+
+- `set_episodes_watched(p_title_id, p_scope, p_episodes jsonb, p_watched, p_finish?)`: `p_episodes` = `[{"id","season","episode"}]`, de 1 a 2000. Solo series y solo si el llamante participa en esa lista. Pendiente → Viendo al marcar; Viendo → Pendiente al desmarcar el último; `p_finish` lo deja Visto.
+- Vista `episode_progress_seasons` (`security_invoker`): `episodes int[]` y `last_watched_at` por persona, lista y temporada; aplica la RLS de quien consulta.
+
+Cobertura: `14_episode_progress.sql`.
+
 ### Realtime
 
-Las tres tablas (`user_title_state`, `household_watchlist_order`, `personal_watchlist_order`) están en la publicación `supabase_realtime` para que el cliente invalide la consulta del catálogo cuando el otro miembro cambia algo. El filtrado lo hace RLS: Realtime solo entrega filas que el llamante puede ver, así que la cola personal de la pareja nunca llega al navegador. `episode_ratings` no se suscribe: sus notas se piden al abrir el detalle de la serie y se refrescan tras cada cambio propio; las de la pareja aparecen en la siguiente carga.
+Las tres tablas (`user_title_state`, `household_watchlist_order`, `personal_watchlist_order`) están en la publicación `supabase_realtime` para que el cliente invalide la consulta del catálogo cuando el otro miembro cambia algo. El filtrado lo hace RLS: Realtime solo entrega filas que el llamante puede ver, así que la cola personal de la pareja nunca llega al navegador. `watch_progress` y `episode_progress` (Fase 13) **no** se publican: sus cambios en Hogar tocan `household_watchlist_order.updated_at`, que sí está publicada y filtrada por hogar, y eso avisa a la pareja; la cola personal sigue sin suscripción de borrados. `episode_ratings` no se suscribe: sus notas se piden al abrir el detalle de la serie y se refrescan tras cada cambio propio; las de la pareja aparecen en la siguiente carga.
 
 ### Trigger de creación de perfil
 

@@ -1,6 +1,6 @@
 # Hogar, Para mí y progreso de episodios
 
-Propuesta de arquitectura (Fase 13). Sustituye las vistas «Por ver / Recientes / Biblioteca» por dos listas protagonistas —**Hogar** y **Para mí**— con estados por lista, progreso de episodios por persona y recomendaciones basadas en el catálogo.
+Arquitectura de la Fase 13 (implementada; decisiones D-28 a D-30 en [architecture.md](./architecture.md)). Sustituye las vistas «Por ver / Recientes / Biblioteca» por dos listas protagonistas —**Hogar** y **Para mí**— con estados por lista, progreso de episodios por persona y recomendaciones basadas en el catálogo.
 
 ## 1. Auditoría del modelo actual
 

@@ -142,6 +142,8 @@ El cliente no se suscribe a `episode_ratings` por Realtime: el detalle se pide a
 
 ### D-26 (Fase 12): prioridad e incorporación son dos ejes distintos; tres vistas del catálogo
 
+> Las vistas y el flujo de envío de esta decisión se sustituyeron en la Fase 13 (D-28). Siguen vigentes los movimientos (`planQueueMove`) y el arreglo de orden.
+
 El catálogo responde ahora a tres preguntas en vistas separadas, todas en el search param `view` de `/app/catalog` (compartible, como D-18):
 
 - **Por ver** (`view=queue`): las dos colas, cada una en el orden de **su** posición (`#1` = lo siguiente). Los filtros y la búsqueda solo ocultan tarjetas; nunca reordenan.
@@ -167,6 +169,34 @@ Los enlaces previos con `status=watchlist` y sin `view` abren «Por ver» (`pars
 **Título original.** Requiere persistirlo: migración aditiva `20261202100000_title_original_title.sql` (`titles.original_title` nullable) y parámetro opcional `p_original_title` en `get_or_create_title`, que solo rellena la columna si estaba vacía (el resto de metadatos sigue sin sobrescribirse). El cliente reintenta sin el argumento si la BD aún no tiene la migración. Los títulos existentes se completan la próxima vez que alguien los añade desde TMDB.
 
 **TMDB.** Una sola página de búsqueda muestra primero «En vuestro catálogo» (local, instantáneo) y después «En TMDB» (debounce de 350 ms). `titleSearchOptions` reenvía el `signal` de TanStack Query hasta `fetch`: una búsqueda superada se aborta de verdad, y como cada (tipo, consulta, página) tiene su propia entrada de caché, una respuesta lenta y vieja nunca pisa la actual. Repetir una búsqueda en un minuto sale de caché; al paginar se mantiene la página anterior hasta que llega la nueva. `rankCandidates` adelanta coincidencias exactas o de prefijo (título traducido u original) sin perder el orden de TMDB dentro de cada grupo y quita duplicados. Cada resultado muestra póster, tipo, año, valoración de TMDB (0–10, oculta sin votos) y, si ya está en el catálogo, dónde está; su acción entonces cambia de lista en vez de volver a añadir.
+
+### D-28 (Fase 13): dos listas, Hogar y Para mí, con participaciones por persona
+
+Sustituye las vistas de D-26 («Por ver / Recientes / Biblioteca») y el envío con `queueTitle`. La navegación tiene **Inicio, Hogar, Para mí y Búsqueda** (`/app/lista/hogar`, `/app/lista/para-mi`); `/app/catalog` y `/app/watchlist` redirigen para no romper enlaces.
+
+**Modelo.** `watch_progress(user_id, title_id, scope, status, started_at, completed_at)` es la participación de una persona en una lista. Hogar crea una por miembro; Para mí, solo la propia. Las dos listas son independientes: terminar algo en una no cambia la otra, y la acción de un miembro nunca cambia la participación del otro. El título sigue siendo una sola fila en `titles`.
+
+**Colas.** `household_watchlist_order` y `personal_watchlist_order` siguen siendo proyecciones exactas (D-19/D-23), mantenidas por un trigger sobre `watch_progress`: un título está en Hogar mientras **algún** miembro no lo ha terminado, y en Para mí mientras su dueño no lo ha terminado. «Viendo» se queda en la cola. Lo nuevo entra al final; lo que sale compacta las posiciones. El cliente decide la pertenencia por la posición (`isPendingInScope`), no por el estado.
+
+**Escrituras.** Solo RPCs `security definer` que usan `auth.uid()`: `add_title_to_list`, `set_title_status` (con fecha de visto opcional y «deshacer» que olvida la fecha) y `remove_title_from_list` (Hogar se niega si la pareja ya empezó). `user_title_state.watch_status/watch_scope/watched_at` pasan a ser un **resumen** que mantiene la base de datos, para que estadísticas, «visto por ambos», notas y reseñas sigan igual. Un trigger de compatibilidad traduce las escrituras directas antiguas sobre `user_title_state` (cliente desplegado antes que la migración).
+
+**Cliente.** Cambios de estado optimistas con reversión y «Deshacer» en el aviso (`applyStatusChange` replica la regla del servidor). Las tarjetas dicen el estado propio y, en Hogar, quién falta («Visto · falta tu pareja»). El detalle tiene un panel por lista: posición, estado, fecha de visto editable, estado de la pareja en Hogar, añadir / «Ver otra vez» / quitar. Cada lista tiene debajo «Terminados» con «Ver otra vez».
+
+**Privacidad.** La pareja lee solo las participaciones `shared`. Además se endurece lo existente: deja de ver los títulos «Viendo» de Para mí en `user_title_state`, y las notas por episodio y reseñas de títulos que el otro tiene solo en su lista privada. Detalle en [lists-and-progress.md](./lists-and-progress.md).
+
+### D-29 (Fase 13): progreso de episodios por persona y por lista
+
+`episode_progress` guarda una fila por episodio visto (`tmdb_episode_id`, temporada y número; nada más de TMDB), colgada de la participación con borrado en cascada: quitar de la lista o «volver a ver» empiezan de cero, y ver una serie en Para mí no avanza la de Hogar. Una sola RPC, `set_episodes_watched`, marca o desmarca en bloque (episodio, temporada o serie): marcar algo Pendiente lo pasa a Viendo; desmarcar el último episodio lo devuelve a Pendiente; `p_finish` lo deja Visto en la misma transacción. Un título ya Visto no vuelve a la cola por corregir episodios sueltos.
+
+**Cálculo en cliente.** El porcentaje cuenta solo episodios **emitidos** de temporadas regulares: los especiales (temporada 0) no cuentan y el tope lo pone `last_episode_to_air` de TMDB. «Siguiente» es el episodio tras el más avanzado visto (si no lo hay, el primer hueco). Una serie completa que sigue en emisión queda «al día», no terminada.
+
+**Lectura.** La vista `episode_progress_seasons` (`security_invoker`) agrega por temporada para traer el progreso de todo el catálogo en pocas filas, paginado. Su clave cuelga de `['catalog', userId]`, así que la suscripción Realtime que ya refresca el catálogo refresca también el progreso de la pareja (cada cambio `shared` toca `household_watchlist_order.updated_at`). Las tablas nuevas no se publican en Realtime.
+
+**Interfaz.** Detalle: marca por episodio, marcar/desmarcar temporada, «Marcar toda la serie», «Continuar», barra de progreso, progreso discreto de la pareja en Hogar y aviso para marcar como vista al completar. Tarjetas: barra fina con el siguiente episodio (con un resumen ligero de TMDB `/tv/{id}`, una hora en caché y sembrado desde el detalle). Inicio: «Continuar viendo».
+
+### D-30 (Fase 13): recomendaciones con señales de TMDB, sin IA
+
+En Búsqueda, antes de escribir: **Para ustedes** (semillas de Hogar, con las notas de ambos) y **Para mí** (solo la lista propia), con películas y series por separado. Cada ronda toma 4 semillas (las mejor valoradas o ya vistas primero; las puntuadas con 2 o menos no son semilla) y pide por cada una `/{tipo}/{id}` con `recommendations,keywords,credits` (una petición). Se añaden la saga de una semilla, otras películas de su director y un `discover` por los géneros y palabras clave que comparten. Las señales se suman por título, con un pequeño empuje por valoración; fuera lo que ya está en el catálogo, lo que no tiene póster o casi no tiene votos, y lo ya mostrado antes de pedir «Otras sugerencias». Cada tarjeta explica el porqué («Porque tenéis «Dark» y «1899»») y añade directamente a Hogar o a Para mí. «Ver más» encadena rondas con semillas que rotan.
 
 ## Flujo de datos
 
