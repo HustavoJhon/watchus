@@ -18,6 +18,8 @@ import { EpisodesSection } from '@/components/episodes'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth'
 import { catalogSearch } from '@/lib/catalog-filter'
+import { addedAtOf } from '@/lib/catalog'
+import { addedLabel, placementLabel, queueMemberships } from '@/lib/recent'
 import { useCatalog, useCatalogMutations } from '@/lib/queries'
 import type { WatchScope, WatchStatus } from '@/lib/catalog'
 import { formatShortDate } from '@/lib/format'
@@ -221,6 +223,12 @@ function TitleDetailPage() {
           <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
             <p className="text-xs font-medium text-muted-foreground">
               Tu relación con este título
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Añadido {addedLabel(addedAtOf(item)).toLowerCase()}
+              {queueMemberships(item).length > 0
+                ? ` · ${placementLabel(item)}`
+                : ''}
             </p>
             <StatusPicker
               status={myStatus}
