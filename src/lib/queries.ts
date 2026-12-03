@@ -15,6 +15,7 @@ import {
   getCatalogWithoutScopes,
   getPersonalWatchlistOrder,
   getWatchlistOrder,
+  queueTitle,
   removeTitleFromCatalog,
   reorderPersonalWatchlist,
   reorderWatchlist,
@@ -238,6 +239,7 @@ function buildCatalogWithOrder({
 
 export function useCatalogMutations(user?: User | null): {
   add: ReturnType<typeof useAddTitleMutation>
+  queue: ReturnType<typeof useQueueTitleMutation>
   setStatus: ReturnType<typeof useSetStatusMutation>
   setScope: ReturnType<typeof useSetScopeMutation>
   clearStatus: ReturnType<typeof useClearStatusMutation>
@@ -254,6 +256,7 @@ export function useCatalogMutations(user?: User | null): {
   }
   return {
     add: useAddTitleMutation(userId, invalidate),
+    queue: useQueueTitleMutation(userId, invalidate),
     setStatus: useSetStatusMutation(userId, invalidate),
     setScope: useSetScopeMutation(userId, invalidate),
     clearStatus: useClearStatusMutation(userId, invalidate),
@@ -270,9 +273,35 @@ function useAddTitleMutation(
   onSuccess: () => void,
 ) {
   return useMutation({
-    mutationFn: (candidate: TitleCandidate) => {
+    mutationFn: ({
+      candidate,
+      scope = 'shared',
+    }: {
+      candidate: TitleCandidate
+      scope?: WatchScope
+    }) => {
       if (!userId) throw new Error('Sesión no iniciada.')
-      return addTitleToCatalog(candidate, userId)
+      return addTitleToCatalog(candidate, userId, scope)
+    },
+    onSuccess,
+  })
+}
+
+/** Sends a title the viewer already has to the end of one of their queues. */
+function useQueueTitleMutation(
+  userId: string | undefined,
+  onSuccess: () => void,
+) {
+  return useMutation({
+    mutationFn: ({
+      titleId,
+      scope,
+    }: {
+      titleId: string
+      scope: WatchScope
+    }) => {
+      if (!userId) throw new Error('Sesión no iniciada.')
+      return queueTitle(userId, titleId, scope)
     },
     onSuccess,
   })

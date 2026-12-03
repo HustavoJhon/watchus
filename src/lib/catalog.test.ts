@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { addedAtOf, buildCatalog, watchedByBoth } from '@/lib/catalog'
+import {
+  addedAtOf,
+  buildCatalog,
+  pendingRow,
+  watchedByBoth,
+} from '@/lib/catalog'
 import type { CatalogItem } from '@/lib/catalog'
 import type { TitleRow } from '@/lib/catalog'
 
@@ -188,5 +193,33 @@ describe('addedAtOf', () => {
       'me',
     )
     expect(addedAtOf(item)).toBe('2026-05-05T00:00:00Z')
+  })
+})
+
+describe('pendingRow', () => {
+  it('omits the default shared scope on a new row (schema-lag safe)', () => {
+    expect(pendingRow('u', 't', 'shared', { explicitScope: false })).toEqual({
+      user_id: 'u',
+      title_id: 't',
+      watch_status: 'watchlist',
+    })
+  })
+
+  it('always carries a personal scope', () => {
+    expect(pendingRow('u', 't', 'personal', { explicitScope: false })).toEqual({
+      user_id: 'u',
+      title_id: 't',
+      watch_status: 'watchlist',
+      watch_scope: 'personal',
+    })
+  })
+
+  it('sends shared explicitly when moving an existing title back', () => {
+    expect(pendingRow('u', 't', 'shared', { explicitScope: true })).toEqual({
+      user_id: 'u',
+      title_id: 't',
+      watch_status: 'watchlist',
+      watch_scope: 'shared',
+    })
   })
 })

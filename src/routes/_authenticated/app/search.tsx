@@ -82,19 +82,22 @@ function SearchPage() {
   const totalPages = searchQuery.data?.totalPages ?? 0
 
   function addResult(candidate: TitleCandidate) {
-    mutations.add.mutate(candidate, {
-      onSuccess: (title) => {
-        toast({
-          title: 'Añadido al catálogo',
-          description: candidate.title,
-        })
-        void navigate({
-          to: '/app/title/$titleId',
-          params: { titleId: title.id },
-          search: { tmdbId: title.tmdb_id, mediaType: title.media_type },
-        })
+    mutations.add.mutate(
+      { candidate },
+      {
+        onSuccess: (title) => {
+          toast({
+            title: 'Añadido al catálogo',
+            description: candidate.title,
+          })
+          void navigate({
+            to: '/app/title/$titleId',
+            params: { titleId: title.id },
+            search: { tmdbId: title.tmdb_id, mediaType: title.media_type },
+          })
+        },
       },
-    })
+    )
   }
 
   const resultsCount = results.length > 0 ? `${results.length} resultados` : ''

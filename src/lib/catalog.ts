@@ -1,3 +1,4 @@
+import { isMissingColumnError } from '@/lib/db-errors'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import type { TitleCandidate } from '@/lib/tmdb/mapper'
@@ -176,11 +177,21 @@ export function getCatalogWithoutScopes() {
 
 /**
  * Adds a title to the shared catalog (race-safe get-or-create) and drops it
- * into the caller's watchlist. Returns the canonical local title row.
+ * into one of the caller's pending queues. Returns the canonical local title
+ * row; a title that already exists is reused, never duplicated.
+ *
+ * Only a *new* user-title row is created here (`ignoreDuplicates`): if the
+ * caller already had the title (watched, rated, in the other queue…) nothing of
+ * theirs is overwritten. Moving an existing title is `queueTitle`'s job, so the
+ * UI can say so explicitly instead of silently resetting a watched title.
+ *
+ * The server trigger appends the new pending title at the end of the chosen
+ * queue (max(position)+1), so adding never shifts anything already queued.
  */
 export async function addTitleToCatalog(
   candidate: TitleCandidate,
   userId: string,
+  scope: WatchScope = 'shared',
 ): Promise<TitleRow> {
   const { data: title, error: rpcError } = await supabase.rpc(
     'get_or_create_title',
@@ -200,12 +211,67 @@ export async function addTitleToCatalog(
 
   const { error } = await supabase
     .from('user_title_state')
-    .upsert(
-      { user_id: userId, title_id: title.id, watch_status: 'watchlist' },
-      { onConflict: 'user_id,title_id', ignoreDuplicates: true },
-    )
+    .upsert(pendingRow(userId, title.id, scope, { explicitScope: false }), {
+      onConflict: 'user_id,title_id',
+      ignoreDuplicates: true,
+    })
   if (error) throw error
   return title
+}
+
+/**
+ * Row that puts a title pending in a queue. A *new* row only needs
+ * `watch_scope` for 'personal' ('shared' is the column default), which keeps
+ * adding to the household queue working on a database that has not run the
+ * watchlist-scopes migration. Updating an existing row always sends it, since
+ * the point may be to take the title out of the personal queue.
+ */
+export function pendingRow(
+  userId: string,
+  titleId: string,
+  scope: WatchScope,
+  { explicitScope }: { explicitScope: boolean },
+) {
+  const base = {
+    user_id: userId,
+    title_id: titleId,
+    watch_status: 'watchlist' as const,
+  }
+  return explicitScope || scope === 'personal'
+    ? { ...base, watch_scope: scope }
+    : base
+}
+
+/**
+ * Puts a title the caller already has into one of their queues, in a single
+ * write so the trigger sees one change: entering pending appends to the end of
+ * `scope`; switching scope moves it from the end of one queue to the end of the
+ * other. Already pending in that queue is a no-op (the trigger keeps its place).
+ * Rating, favorite and review are untouched.
+ */
+export async function queueTitle(
+  userId: string,
+  titleId: string,
+  scope: WatchScope,
+) {
+  const { error } = await supabase
+    .from('user_title_state')
+    .upsert(pendingRow(userId, titleId, scope, { explicitScope: true }), {
+      onConflict: 'user_id,title_id',
+    })
+  if (!error) return
+  // Database without scopes: every pending title is shared, so the status
+  // alone does the job for the household queue.
+  if (scope === 'shared' && isMissingColumnError(error, 'watch_scope')) {
+    const retry = await supabase
+      .from('user_title_state')
+      .upsert(pendingRow(userId, titleId, scope, { explicitScope: false }), {
+        onConflict: 'user_id,title_id',
+      })
+    if (retry.error) throw retry.error
+    return
+  }
+  throw error
 }
 
 export async function setWatchStatus(
