@@ -88,4 +88,41 @@ describe('tmdbGet', () => {
       kind: 'invalid-response',
     })
   })
+
+  it('aborts the request when the caller cancels it', async () => {
+    vi.stubEnv('VITE_TMDB_API_KEY', 'secret')
+    const fetchMock = vi.fn().mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          )
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+
+    const pending = tmdbGet('/search/multi', {}, { signal: controller.signal })
+    controller.abort()
+
+    // A cancellation is not a TMDB failure: it must not become a TmdbError.
+    const error = await pending.catch((reason: unknown) => reason)
+    expect(error).not.toBeInstanceOf(TmdbError)
+    expect((error as Error).name).toBe('AbortError')
+    const init = fetchMock.mock.calls[0][1] as RequestInit
+    expect(init.signal?.aborted).toBe(true)
+  })
+
+  it('does not call fetch for an already cancelled request', async () => {
+    vi.stubEnv('VITE_TMDB_API_KEY', 'secret')
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(
+      tmdbGet('/x', {}, { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })

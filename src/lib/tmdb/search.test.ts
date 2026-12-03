@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetGenreNamesCache } from '@/lib/tmdb/genres'
-import { searchTitles } from '@/lib/tmdb/search'
+import { rankCandidates, searchTitles } from '@/lib/tmdb/search'
+import type { TitleCandidate } from '@/lib/tmdb/mapper'
 
 function jsonResponse(payload: unknown): Response {
   return {
@@ -164,5 +165,72 @@ describe('searchTitles', () => {
     await expect(searchTitles('x')).rejects.toMatchObject({
       kind: 'rate-limited',
     })
+  })
+
+  it('forwards the cancellation signal to fetch', async () => {
+    vi.stubEnv('VITE_TMDB_API_KEY', 'secret')
+    const fetchMock = stubFetch({
+      '/3/genre/movie/list': genreLists.movie,
+      '/3/genre/tv/list': genreLists.tv,
+      '/3/search/multi': { page: 1, total_pages: 1, results: [] },
+    })
+    const controller = new AbortController()
+
+    await searchTitles('dune', { signal: controller.signal })
+
+    const searchCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/search/multi'),
+    )
+    const init = searchCall?.[1] as RequestInit | undefined
+    expect(init?.signal).toBeInstanceOf(AbortSignal)
+  })
+})
+
+function candidate(
+  tmdbId: number,
+  title: string,
+  overrides: Partial<TitleCandidate> = {},
+): TitleCandidate {
+  return {
+    tmdbId,
+    mediaType: 'movie',
+    title,
+    originalTitle: null,
+    year: 2020,
+    overview: '',
+    posterPath: null,
+    backdropPath: null,
+    genres: [],
+    voteAverage: null,
+    ...overrides,
+  }
+}
+
+describe('rankCandidates', () => {
+  it('brings exact and prefix matches before loose ones, keeping TMDB order', () => {
+    const ranked = rankCandidates('dark', [
+      candidate(1, 'The Dark Knight'),
+      candidate(2, 'Un drama popular'),
+      candidate(3, 'Dark', { mediaType: 'tv' }),
+      candidate(4, 'Dark Waters'),
+    ])
+    expect(ranked.map((c) => c.tmdbId)).toEqual([3, 4, 1, 2])
+  })
+
+  it('matches the original title too', () => {
+    const ranked = rankCandidates('money heist', [
+      candidate(1, 'Atraco'),
+      candidate(2, 'La casa de papel', { originalTitle: 'Money Heist' }),
+    ])
+    expect(ranked[0].tmdbId).toBe(2)
+  })
+
+  it('drops duplicated entries but keeps a movie and a series with one id', () => {
+    const ranked = rankCandidates('x', [
+      candidate(1, 'X'),
+      candidate(1, 'X'),
+      candidate(1, 'X', { mediaType: 'tv' }),
+    ])
+    expect(ranked).toHaveLength(2)
   })
 })
