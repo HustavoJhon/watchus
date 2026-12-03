@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryOptions,
+} from '@tanstack/react-query'
 import type { User } from '@supabase/supabase-js'
 import {
   getHousehold,
@@ -418,6 +423,49 @@ function useRemoveTitleMutation(
   })
 }
 
+type TitleSearchKey = ReturnType<typeof queryKeys.titleSearch>
+
+/**
+ * Query options for a TMDB search, kept separate from the hook so the
+ * behaviour under fast typing can be tested without React:
+ *
+ * - Each (type, query, page) has its own cache entry, so a slow response for
+ *   an old query can never overwrite the results of the current one, whatever
+ *   order the responses arrive in.
+ * - The query function forwards TanStack Query's `signal`: when the key
+ *   changes the superseded request is aborted at the `fetch` level.
+ * - Repeating a search within a minute is served from cache (no request).
+ * - Changing page keeps the previous page on screen until the new one arrives;
+ *   a different query never shows the previous query's results.
+ */
+export function titleSearchOptions(
+  query: string,
+  options: { mediaType?: SearchMediaType; page?: number } = {},
+): UseQueryOptions<
+  Awaited<ReturnType<typeof searchTitles>>,
+  Error,
+  Awaited<ReturnType<typeof searchTitles>>,
+  TitleSearchKey
+> {
+  const mediaType = options.mediaType ?? 'all'
+  const page = options.page ?? 1
+  const queryKey = queryKeys.titleSearch(query, mediaType, page)
+  return {
+    queryKey,
+    queryFn: ({ signal }) => searchTitles(query, { mediaType, page, signal }),
+    enabled: query.trim().length > 0,
+    staleTime: 60 * 1000,
+    placeholderData: (previous, previousQuery) => {
+      const previousKey = previousQuery?.queryKey
+      return previousKey &&
+        previousKey[1] === queryKey[1] &&
+        previousKey[2] === queryKey[2]
+        ? previous
+        : undefined
+    },
+  }
+}
+
 /**
  * Debounced TMDB search results. Disabled until the query has content; the
  * caller owns the debounce and page state.
@@ -426,14 +474,7 @@ export function useTitleSearch(
   query: string,
   options: { mediaType?: SearchMediaType; page?: number } = {},
 ) {
-  const mediaType = options.mediaType ?? 'all'
-  const page = options.page ?? 1
-  return useQuery({
-    queryKey: queryKeys.titleSearch(query, mediaType, page),
-    queryFn: () => searchTitles(query, { mediaType, page }),
-    enabled: query.trim().length > 0,
-    staleTime: 60 * 1000,
-  })
+  return useQuery(titleSearchOptions(query, options))
 }
 
 /**
