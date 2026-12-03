@@ -241,7 +241,12 @@ export function TitleCard({
           ) : null}
         </div>
         {meta ? (
-          <div className="line-clamp-1 min-w-0 text-[0.7rem] text-muted-foreground">
+          <div
+            className={cn(
+              'min-w-0 text-[0.7rem] text-muted-foreground',
+              typeof meta === 'string' && 'line-clamp-1',
+            )}
+          >
             {meta}
           </div>
         ) : null}
