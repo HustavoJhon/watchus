@@ -46,9 +46,7 @@ function AuthenticatedLayout() {
       <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/app" className="flex items-center gap-2 font-semibold">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-              W
-            </span>
+            <img src="/brand/watchus-mark.svg" alt="" className="size-8" />
             WatchUs
           </Link>
           {profile ? (
