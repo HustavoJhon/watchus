@@ -90,88 +90,179 @@ Los episodios no se guardan en la base de datos: se piden a TMDB al abrir una te
 | Pruebas y calidad | Vitest, pruebas SQL de RLS con `psql`, ESLint, Prettier                |
 | Despliegue        | Vercel (SPA con rewrite a `index.html`)                                |
 
-## Documentación
+## Arquitectura
 
-- [Arquitectura](./docs/architecture.md)
-- [Modelo de datos](./docs/data-model.md)
-- [Listas y progreso](./docs/lists-and-progress.md) — Hogar / Para mí, episodios y recomendaciones.
-- [Producción](./docs/production.md) — checklist Vercel + Supabase Cloud, variables y decisiones diferidas.
+```mermaid
+flowchart LR
+  subgraph Navegador
+    App["SPA React<br/>TanStack Router + Query"]
+  end
+  subgraph Supabase
+    API["Auth · PostgREST · Realtime"]
+    DB[("PostgreSQL<br/>RLS y RPC")]
+  end
+  TMDB["TMDB API v3"]
 
-## Requisitos
+  App -- "supabase-js con clave anon y sesión" --> API
+  API --> DB
+  API -. cambios de Hogar .-> App
+  App -- "búsqueda, fichas, temporadas, recomendaciones" --> TMDB
+```
 
-- Node.js ≥ 20 y `pnpm`.
-- Supabase CLI para la base de datos local (`~/.local/bin/supabase`, o el binario de tu PATH).
-- Una clave de API v3 de TMDB (opcional en local; sin ella la búsqueda y el detalle muestran un error claro).
+- **Sin backend propio.** La SPA habla directamente con Supabase y con TMDB. No hay lógica que necesite secretos de servidor.
+- **La base de datos es la autoridad.** RLS decide qué puede leer cada persona; las escrituras de listas, estados y episodios pasan por funciones RPC `security definer` que validan `auth.uid()`, el hogar y el estado. Triggers mantienen las colas sin huecos y la fecha de visto.
+- **TMDB bajo demanda.** De cada título solo se guarda lo necesario para pintar las listas (TMDB id, tipo, título, título original, año, sinopsis, póster, fondo y géneros). Reparto, temporadas, episodios y recomendaciones se piden al abrirlos y se cachean en TanStack Query.
+- **Derivación en el cliente.** Estadísticas, porcentaje de progreso, siguiente episodio y recomendaciones son funciones puras sobre consultas ya cacheadas, cubiertas por pruebas unitarias.
 
-## Instalación
+Las decisiones de diseño, con su motivo, están en [docs/architecture.md](docs/architecture.md); el esquema completo y las políticas, en [docs/data-model.md](docs/data-model.md); el modelo de listas y episodios, en [docs/lists-and-progress.md](docs/lists-and-progress.md).
+
+## Estructura del repositorio
+
+```text
+src/
+  routes/             Rutas de TanStack Router (una por archivo; routeTree.gen.ts es generado)
+  components/         Componentes de la aplicación; ui/ contiene los de shadcn/ui
+  lib/                Dominio y acceso a datos: listas, progreso, búsqueda, recomendaciones, estadísticas
+    auth/             Sesión de Supabase Auth
+    tmdb/             Cliente, tipos, mapeo y búsqueda de TMDB
+  types/database.ts   Tipos generados del esquema de Supabase
+supabase/
+  migrations/         Esquema, políticas RLS, triggers y RPC, en orden de aplicación
+  tests/rls/          Pruebas SQL de políticas y RPC
+  config.toml         Configuración de Supabase local
+public/brand/         Logo, símbolo e icono en SVG
+docs/                 Arquitectura, modelo de datos, listas y progreso, producción y capturas
+```
+
+## Requisitos previos
+
+- Node.js `^20.19` o `>=22.12` (lo exige Vite 8).
+- pnpm: el repositorio incluye `pnpm-lock.yaml`.
+- [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) y Docker, para la base de datos local.
+- `psql`, solo para las pruebas de RLS.
+- Una clave de API v3 de TMDB. Es opcional en local: sin ella, búsqueda, fichas y recomendaciones muestran un error claro y el resto de la aplicación funciona.
+
+## Instalación local
 
 ```sh
+git clone <url-del-repositorio> watchus
+cd watchus
 pnpm install
-cp .env.example .env.local   # rellena los valores (ver "Variables de entorno")
+cp .env.example .env.local
+supabase start        # Postgres, Auth, Realtime, Studio y Mailpit; aplica las migraciones
+supabase status       # muestra la API URL y la clave anon para .env.local
+pnpm dev              # http://localhost:5173
 ```
+
+Después de rellenar `.env.local`, crea dos cuentas desde `/register`. La primera crea el hogar en la pantalla de bienvenida y comparte el código o el enlace de invitación (menú de usuario, «Pareja e invitación»); la segunda lo introduce en «Unirme a un hogar» o abre el enlace. En local la confirmación por correo está desactivada; los correos de recuperación de contraseña se ven en Mailpit.
 
 ## Variables de entorno
 
-Solo existen tres, todas de cliente. `.env.example` se versiona con valores vacíos; `.env.local` está en `.gitignore` y **nunca** se sube a Git.
+Solo hay tres y todas son de cliente: Vite las incluye en el bundle. `.env.example` se versiona vacío; `.env.local` está en `.gitignore`.
 
-| Variable                 | Uso                                                                    |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `VITE_SUPABASE_URL`      | URL del proyecto Supabase (Cloud o `http://127.0.0.1:54321` en local). |
-| `VITE_SUPABASE_ANON_KEY` | Key `anon` del proyecto. **Nunca** la `service_role`.                  |
-| `VITE_TMDB_API_KEY`      | API key v3 de TMDB (read-only, pensada para clientes).                 |
+| Variable                 | Uso                                                                         |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `VITE_SUPABASE_URL`      | URL del proyecto Supabase: `http://127.0.0.1:54321` en local o la de Cloud. |
+| `VITE_SUPABASE_ANON_KEY` | Clave `anon` (publishable) del proyecto. Nunca la `service_role`.           |
+| `VITE_TMDB_API_KEY`      | Clave de API v3 de TMDB, de solo lectura y pensada para clientes.           |
 
-## Desarrollo local
+## Supabase
 
-```sh
-pnpm dev   # arranca Vite en http://localhost:5173
-```
+### Local
 
-### Supabase local
-
-```sh
-~/.local/bin/supabase start    # Postgres, Studio (54323), Mailpit (54324)
-pnpm dev                       # la app apunta a http://127.0.0.1:54321
-```
-
-Para restablecer la base a cero (aplica migraciones en orden y limpia datos):
+| Servicio                  | Dirección                |
+| ------------------------- | ------------------------ |
+| API                       | `http://127.0.0.1:54321` |
+| PostgreSQL                | `127.0.0.1:54322`        |
+| Studio                    | `http://localhost:54323` |
+| Mailpit (correos de Auth) | `http://localhost:54324` |
 
 ```sh
-~/.local/bin/supabase db reset
+supabase db reset     # recrea la base local aplicando todas las migraciones (borra los datos locales)
+supabase gen types typescript --local --schema public > src/types/database.ts
 ```
 
-Studio: http://localhost:54323 · Mailpit (emails): http://localhost:54324
+Regenera los tipos después de cambiar el esquema.
 
-Regenerar tipos locales de la BD (`src/types/database.ts`):
+### Cloud
 
 ```sh
-~/.local/bin/supabase gen types typescript --local --schema public > src/types/database.ts
+supabase link --project-ref <ref-del-proyecto>
+supabase migration list --linked    # comprueba qué falta antes de desplegar el frontend
+supabase db push                    # aplica las migraciones pendientes, sin borrar datos remotos
 ```
 
-## Comandos principales
+En Auth hay que configurar la Site URL y las Redirect URLs con el dominio de producción; la recuperación de contraseña vuelve a `/reset-password`. El procedimiento completo, con las comprobaciones posteriores, está en [docs/production.md](docs/production.md).
 
-```sh
-pnpm dev          # servidor de desarrollo
-pnpm build        # build de producción (output: dist/)
-pnpm preview      # previsualiza el build
-pnpm typecheck    # tsc -b
-pnpm lint         # eslint
-pnpm format       # prettier --write .
-pnpm format:check # prettier --check .
-pnpm test         # vitest run (unitarios)
-```
+## Migraciones y políticas RLS
 
-### Suite SQL RLS
+Las migraciones son incrementales y no borran datos de usuario; se aplican en orden por nombre.
 
-Los tests de RLS corren con `psql` contra la base local. El runner ejecuta cada archivo y compara las filas `tag|got|expected`; los errores dentro de un `SAVEPOINT` son parte del diseño, no un fallo:
+| Migración                             | Contenido                                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `20260907154700_initial_schema`       | Tablas base (`profiles`, `households`, `titles`, `user_title_state`, `reviews`), RLS y grants |
+| `20260907170000` / `180000`           | Hogar de dos personas, código de invitación rotable y límite de miembros                      |
+| `20260907190000_catalog`              | `get_or_create_title` sin carreras y fecha de visto mantenida por trigger                     |
+| `20260908120000_catalog_management`   | Borrado de títulos solo por RPC, sin tocar datos de la pareja                                 |
+| `20260908130000` / `20260913100000`   | Cola ordenada del hogar y reordenamiento atómico                                              |
+| `20260913110000` / `120000`           | Cola personal y su privacidad frente a la pareja                                              |
+| `20261113100000_episode_ratings`      | Notas por episodio                                                                            |
+| `20261202100000_title_original_title` | Título original para la búsqueda local                                                        |
+| `20261203100000_watch_progress`       | Hogar y Para mí: participación por persona y lista, RPC de listas y estado                    |
+| `20261203110000_episode_progress`     | Progreso de episodios por persona y lista, y vista agregada por temporada                     |
 
-```sh
-DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres ./supabase/tests/run-rls-tests.sh
-```
+Reglas principales:
 
-Más detalles de los comandos exactos en `docs/production.md` y en los comentarios de `supabase/tests/rls/`.
+- RLS activa en todas las tablas expuestas. Solo el rol `authenticated` tiene acceso a las tablas de negocio; `anon` no lee ni escribe nada de ellas.
+- Cada persona escribe solo sus filas y lee las de su hogar, con una excepción: todo lo de **Para mí** (participaciones, progreso, cola, y también notas por episodio y reseñas de títulos que el otro tiene solo en su lista privada) es invisible para la pareja.
+- `watch_progress` y `episode_progress` solo admiten `select`: toda escritura pasa por RPC (`add_title_to_list`, `set_title_status`, `remove_title_from_list`, `set_episodes_watched`, `reorder_*_watchlist`).
+- Las funciones `security definer` fijan `search_path = ''` y comprueban `auth.uid()`.
+- Un hogar admite como máximo dos miembros (trigger con bloqueo para evitar carreras).
+- Realtime publica `user_title_state`, `household_watchlist_order` y `personal_watchlist_order`, y Supabase solo entrega filas visibles por RLS. El cliente se suscribe a las dos primeras; las tablas de progreso no se publican.
 
-## Producción
+Las pruebas de `supabase/tests/rls/` comprueban estas reglas con varios usuarios y hogares, incluidos los intentos que deben fallar.
 
-Ver [docs/production.md](./docs/production.md): pasos para Supabase Cloud, migraciones (`db push`), Auth (site/redirect URLs), variables en Vercel y la rewrite SPA (`vercel.json`). Producción desplegada en `https://watchus-orcin.vercel.app`.
+## Comandos
 
-> **Importante:** el frontend y la base de datos se despliegan por separado. Si el deploy va por delante de las migraciones, el cliente sigue funcionando con datos degradados (catálogo sin ámbitos, cola personal vacía, sin notas por episodio), pero las funciones nuevas —cola «solo para mí» y calificaciones por episodio— no estarán operativas hasta ejecutar `supabase db push` contra el proyecto Cloud.
+| Comando          | Descripción                                                          |
+| ---------------- | -------------------------------------------------------------------- |
+| `pnpm dev`       | Servidor de desarrollo de Vite                                       |
+| `pnpm build`     | Build de producción en `dist/`                                       |
+| `pnpm preview`   | Sirve el build localmente                                            |
+| `pnpm typecheck` | Comprobación de tipos (`tsc -b`)                                     |
+| `pnpm lint`      | ESLint (`pnpm lint:fix` para corregir)                               |
+| `pnpm format`    | Prettier sobre todo el repositorio (`pnpm format:check` solo valida) |
+| `pnpm test`      | Pruebas unitarias con Vitest                                         |
+| `pnpm test:db`   | Pruebas SQL de RLS contra la base local                              |
+
+`pnpm test:db` usa por defecto `postgresql://postgres:postgres@127.0.0.1:54322/postgres`; se cambia con la variable `DB`. Los errores que `psql` imprime dentro de un `SAVEPOINT` forman parte de las pruebas: el resultado lo decide cada fila `tag|got|expected`.
+
+## Integración con TMDB
+
+- API v3 desde el navegador, con la clave como parámetro `api_key` e idioma `es-ES`.
+- Endpoints: `/search/{movie,tv,multi}`, `/genre/{movie,tv}/list`, `/{movie,tv}/{id}` (con `credits,videos` para la ficha y `recommendations,keywords,credits` para recomendar), `/tv/{id}/season/{n}`, `/collection/{id}` y `/discover/{movie,tv}`. Las imágenes se sirven desde `image.tmdb.org`.
+- Cada petición se cancela a los 8 segundos; los errores HTTP se traducen a mensajes en español (clave ausente o inválida, no encontrado, límite de peticiones, error del servidor).
+- Los nombres de géneros se piden una vez por sesión; las búsquedas repetidas en el último minuto salen de caché.
+
+Este producto usa la API de TMDB, pero TMDB no lo respalda ni lo certifica.
+
+## Seguridad y privacidad
+
+- El cliente solo recibe la URL de Supabase, la clave `anon` y la clave de TMDB. Ninguna es un secreto de servidor; la `service_role` no se usa en el frontend.
+- La seguridad de los datos no depende del cliente: la aplican las políticas RLS y las RPC de la base de datos.
+- La sesión la gestiona Supabase Auth; la aplicación no guarda tokens por su cuenta.
+- Lo que está solo en Para mí no es visible para la pareja, ni por consulta ni por Realtime.
+- No se envían datos de usuario a TMDB: solo textos de búsqueda e identificadores de títulos.
+- Los errores de la interfaz no muestran trazas técnicas; el detalle queda en la consola.
+
+## Estado actual y limitaciones
+
+La aplicación está desplegada en Vercel con Supabase Cloud y todas las funciones descritas arriba están implementadas. Limitaciones conocidas:
+
+- Pensado para hogares de exactamente dos personas. La tabla `titles` es común a todos los hogares (solo guarda metadatos públicos de TMDB).
+- La nota por episodio de la pareja aparece al recargar la ficha, no en tiempo real.
+- Sin modo sin conexión ni PWA: la aplicación necesita red para Supabase y TMDB.
+- Sin pruebas end-to-end; la cobertura viene de las pruebas unitarias y de la suite SQL de RLS.
+- Interfaz solo en español y solo con tema oscuro.
+- La interfaz todavía no muestra la atribución a TMDB que piden sus condiciones de uso.
+- Frontend y migraciones se despliegan por separado. Si el frontend va por delante, la aplicación degrada sin romperse, pero las funciones nuevas no funcionan hasta aplicar las migraciones.
