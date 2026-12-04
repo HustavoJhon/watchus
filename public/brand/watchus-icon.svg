@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-labelledby="title">
   <title id="title">WatchUs</title>
-  <rect width="32" height="32" rx="7" fill="#282828"/>
-  <rect x="4.08" y="7.25" width="10" height="15" rx="2" fill="#d79921"/>
-  <rect x="18.21" y="7.25" width="10" height="15" rx="2" fill="#83a598" transform="rotate(-14 18.21 22.25)"/>
-  <rect x="2.33" y="23.25" width="27.33" height="3" rx="1.5" fill="#ebdbb2"/>
+  <rect width="48" height="48" rx="10" fill="#282828"/>
+  <path d="M7 23A17 17 0 0 1 41 23V40A3 3 0 0 1 38 43H34.33A3.5 3.5 0 0 0 27.33 43H20.67A3.5 3.5 0 0 0 13.67 43H10A3 3 0 0 1 7 40Z" fill="#83a598"/>
+  <rect x="13" y="14" width="9" height="12" rx="4.5" fill="#ebdbb2"/>
+  <rect x="26" y="14" width="9" height="12" rx="4.5" fill="#ebdbb2"/>
+  <rect x="17" y="18" width="5" height="6.5" rx="2.5" fill="#282828"/>
+  <rect x="30" y="18" width="5" height="6.5" rx="2.5" fill="#282828"/>
 </svg>
