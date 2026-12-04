@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">WatchUs</title>
+  <rect width="32" height="32" rx="7" fill="#282828"/>
+  <rect x="4.08" y="7.25" width="10" height="15" rx="2" fill="#d79921"/>
+  <rect x="18.21" y="7.25" width="10" height="15" rx="2" fill="#83a598" transform="rotate(-14 18.21 22.25)"/>
+  <rect x="2.33" y="23.25" width="27.33" height="3" rx="1.5" fill="#ebdbb2"/>
+</svg>
