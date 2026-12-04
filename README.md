@@ -1,28 +1,94 @@
-# WatchUs
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/watchus-logo.svg" />
+    <img src="public/brand/watchus-logo-light.svg" alt="WatchUs" width="300" />
+  </picture>
+</p>
 
-Una aplicación web para que dos personas lleven una colección compartida de películas y series que han visto, sus calificaciones y una lista de contenido pendiente.
+<p align="center">
+  Películas y series para ver en pareja o por tu cuenta: dos listas ordenadas, el estado de cada persona y el progreso de cada serie.
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/hogar.webp" alt="Lista Hogar: cola ordenada con la posición de cada título, su estado y el progreso de las series" width="860" />
+</p>
+
+WatchUs es una aplicación web para dos personas que comparten hogar. Cada título existe una sola vez en el catálogo y puede estar en dos listas: **Hogar**, lo que quieren ver juntos, y **Para mí**, lo que cada uno quiere ver por su cuenta. Los datos de películas y series vienen de [TMDB](https://www.themoviedb.org/); cuentas, listas, notas y progreso se guardan en Supabase, protegidos con políticas RLS. La interfaz está en español.
+
+## Características
+
+- **Dos listas independientes**, Hogar y Para mí, cada una con su propia cola numerada (`#1` es lo siguiente) que se reordena arrastrando (ratón, táctil o teclado) o desde un menú.
+- **Estado por persona y por lista**: Pendiente, Viendo o Visto, con fecha de visto editable y «Deshacer».
+- **Progreso de series** por episodio, temporada o serie completa, con siguiente episodio y porcentaje.
+- **Inicio** con «Continuar viendo», «¿Qué vemos hoy?», la cola de Hogar, estadísticas y actividad reciente.
+- **Búsqueda** en el catálogo propio y en TMDB, y **recomendaciones** basadas en lo que ya tenéis.
+- **Notas** de 0,5 a 5 por título y por episodio, favoritos y una reseña por persona.
+- **Hogar de dos personas** con invitación por código; los cambios de Hogar llegan a la pareja en tiempo real.
+
+<p align="center">
+  <img src="docs/screenshots/inicio.webp" alt="Inicio: Continuar viendo con el siguiente episodio de cada serie y la sugerencia de ¿Qué vemos hoy?" width="860" />
+</p>
+
+## Hogar y Para mí
+
+Las dos listas responden a preguntas distintas y no se influyen: terminar algo en Para mí no cambia Hogar, y lo que hace un miembro nunca cambia el estado del otro.
+
+|                       | Hogar                                           | Para mí                                  |
+| --------------------- | ----------------------------------------------- | ---------------------------------------- |
+| Quién la ve           | Los dos miembros                                | Solo su dueño; la pareja no puede leerla |
+| Orden                 | Una cola común que ambos reordenan              | Una cola propia                          |
+| Estado                | Uno por miembro: las tarjetas dicen quién falta | El tuyo                                  |
+| Cuándo sale un título | Cuando los dos lo han terminado                 | Cuando lo terminas                       |
+
+Reglas comunes:
+
+- Lo nuevo entra al final de la cola; «Viendo» sigue en la cola hasta marcarlo como visto.
+- Lo terminado pasa a una sección plegable «Terminados» con la opción «Ver otra vez», que conserva notas, reseñas y la fecha anterior y empieza un visionado nuevo.
+- Un título puede estar en las dos listas a la vez, con posiciones y progreso independientes.
+- Quitar un título de Hogar no está permitido si la pareja ya empezó a verlo; en ese caso se marca como visto.
+
+<p align="center">
+  <img src="docs/screenshots/hogar-movil.webp" alt="Lista Hogar en el móvil, con navegación inferior" width="300" />
+</p>
+
+## Películas, series y episodios
+
+- **Películas**: estado por lista y fecha de visto (por defecto, hoy). Marcar como visto no toca la nota ni la reseña.
+- **Series**: en la ficha se marca un episodio, una temporada o la serie entera. Marcar el primer episodio pasa la serie de Pendiente a Viendo; desmarcar el último la devuelve a Pendiente. Al completarla, la app propone marcarla como vista.
+- **Porcentaje**: cuenta solo episodios ya emitidos de temporadas regulares; los especiales (temporada 0) no cuentan. Una serie al día que sigue en emisión queda «al día», no terminada.
+- **Siguiente episodio**: el posterior al más avanzado que hayas visto. Aparece en las tarjetas y en «Continuar viendo».
+- **Progreso por lista**: ver una serie en Para mí no avanza la de Hogar. En Hogar se ve, de forma discreta, el progreso de la pareja.
+- **Notas por episodio**: cada persona puntúa capítulos y ve la nota de su pareja.
+
+Los episodios no se guardan en la base de datos: se piden a TMDB al abrir una temporada. De cada episodio visto solo se guardan su identificador de TMDB, la temporada y el número.
+
+## Búsqueda y recomendaciones
+
+<p align="center">
+  <img src="docs/screenshots/busqueda-recomendaciones.webp" alt="Búsqueda con recomendaciones para Hogar y el motivo de cada sugerencia" width="860" />
+</p>
+
+**Búsqueda.** Una sola caja muestra primero «En vuestro catálogo» (en memoria, sin peticiones) y después «En TMDB». La búsqueda local ignora tildes, mayúsculas y puntuación, tolera erratas en palabras largas y busca también por título original. La de TMDB espera 350 ms tras la última tecla, cancela las peticiones superadas y pagina. Cada resultado indica tipo, año, valoración de TMDB y, si ya está en el catálogo, en qué lista; desde ahí se añade a Hogar o a Para mí.
+
+**Recomendaciones.** Sin IA y sin servicios adicionales: se calculan en el navegador con datos de TMDB.
+
+- Dos contextos: **Para ustedes** (a partir de Hogar y las notas de ambos) y **Para mí** (solo la lista propia), con películas y series por separado.
+- Cada ronda toma cuatro títulos semilla, priorizando los mejor valorados o ya vistos; los puntuados con 2 o menos no se usan.
+- Señales: recomendaciones de TMDB de cada semilla, su saga, otras películas del mismo director y un `discover` por los géneros y palabras clave compartidos.
+- Se descarta lo que ya está en el catálogo, lo que no tiene póster o casi no tiene votos y lo ya mostrado.
+- Cada tarjeta explica el motivo («Porque tenéis «La llegada» e «Interstellar»»). «Otras sugerencias» y «Ver más» piden rondas nuevas.
 
 ## Stack
 
-- React + TypeScript + Vite
-- TanStack Router + TanStack Query
-- Tailwind CSS + shadcn/ui
-- Supabase (PostgreSQL + Auth + RLS)
-- TMDB API
-- Desplegado en Vercel
-
-## Estado
-
-- **Fase 13 (completada):** dos listas, **Hogar** (compartida) y **Para mí** (privada), en lugar de «Por ver / Recientes / Biblioteca». Cada miembro tiene su propio estado en cada lista: «Viendo» sigue en la cola, «Visto» sale de Para mí y sale de Hogar solo cuando los dos lo terminaron (las tarjetas dicen quién falta); historial, fechas, notas y reseñas se conservan y se puede volver a ver. Seguimiento de episodios por persona y por lista (marcar episodio, temporada o serie, porcentaje sin especiales ni episodios por emitir, siguiente episodio, «Continuar viendo», progreso de la pareja en Hogar). Recomendaciones sin IA en Búsqueda («Para ustedes» / «Para mí») con señales de TMDB y su explicación. Migraciones incrementales `watch_progress` y `episode_progress`, sin borrar datos; tests SQL `13_watch_progress_lists.sql` y `14_episode_progress.sql`. Diseño en [docs/lists-and-progress.md](./docs/lists-and-progress.md).
-- **Fase 12 (completada):** catálogo como biblioteca organizada — vistas **Por ver** (las dos colas con su numeración `#N` independiente; mover al principio/final, subir/bajar, arrastrar con ratón, táctil o teclado), **Recientes** (por fecha real de incorporación del hogar, agrupada y con marca «Nuevo», sin mezclarla con la prioridad) y **Biblioteca**. Búsqueda local sin tildes ni mayúsculas, tolerante a erratas y por título original (migración aditiva `titles.original_title`); búsqueda TMDB con resultados locales y externos separados, valoración, cancelación de peticiones superadas y alta directa en «Para el hogar» o «Solo para mí» sin duplicar títulos. Arreglo: la cola del hogar se mostraba (y se enviaba a la RPC) en el orden de la personal. Tests SQL `12_queue_priority_and_original_title.sql` y unitarios de ordenamiento, búsqueda, recientes y TMDB.
-- **Fase 11 (completada):** calificaciones por episodio en las series — el detalle de una serie lista sus temporadas y carga los episodios de la temporada abierta bajo demanda desde TMDB (nunca se cachean en la BD), y cada capítulo tiene su propio selector de nota 0.5–5. Las notas viven en `episode_ratings` (una fila por usuario, título y episodio de TMDB), con RLS de escritura propia y lectura para todo el hogar, de modo que cada miembro ve su nota y la de su pareja junto al episodio. Quitar la nota borra la fila; quitar el título del catálogo borra solo las notas propias. Tests RLS (`11_episode_ratings.sql`) y unitarios del cliente TMDB. Además, el cliente degrada con elegancia si la base de datos va por detrás de las migraciones (catálogo sin `watch_scope`/`personal_watchlist_order`, o sin `episode_ratings`) en vez de dejar «Inicio» y «Catálogo» en blanco.
-- **Fase 9 (completada):** dos listas de pendientes independientes y ordenables — **del hogar** (`household_watchlist_order`, idéntica para ambos miembros; el botón "Me gusta" y la decisión de _qué vemos_ comparten orden) y **solo para mí** (`personal_watchlist_order`, con RLS que la vuelve opaca incluso para la pareja: no puede leerla, escribirla ni ordenarla, y tampoco se suscribe a ella por Realtime). El ámbito vive en `user_title_state.watch_scope`, así que un título puede estar en las dos colas a la vez con posiciones independientes. Como el ámbito está en una tabla que el hogar sí puede leer, la política SELECT de `user_title_state` excluye explícitamente las filas **pendientes en ámbito personal** de la pareja (`20260913120000_personal_scope_privacy.sql`); los estados ya no pendientes siguen siendo visibles para no romper la derivación de «visto por ambos». Reordenamiento atómico por RPC (`reorder_household_watchlist` / `reorder_personal_watchlist`) con validación del conjunto pendiente completo y mensaje de error explicativo, drag & drop (dnd-kit, mobile-first) con fallback de flechas y teclado, filtro de lista en search params compartibles, badge de posición en tarjetas, un único trigger que mantiene ambas colas al entrar/salir de pendientes y al cambiar de ámbito, sincronización por Realtime, tests RLS (`08_watchlist_order.sql`, `09_watchlist_scopes.sql`, `10_personal_scope_privacy.sql`) y unitarios de ordenamiento, ámbitos, filtros y errores.
-- **Fase 8 (completada):** gestión y filtrado del catálogo — eliminación segura por usuario (RPC `remove_title_from_catalog` solo borra el estado/reseña propios y el título compartido solo si queda huérfano; se cierra el DELETE directo sobre `titles` que con CASCADE borraba datos ajenos), filtros combinables Tipo/Estado/Favoritos en search params compartibles, búsqueda local en memoria (sin llamada TMDB), contador con concordancia («3 películas pendientes»), estados vacíos con «Limpiar filtros», menú de eliminación con confirmación en tarjetas y detalle, tests RLS (`07_catalog_management.sql`) y unitarios de filtros.
-- **Fase 7 (completada):** despliegue en producción — Vercel (canónico `https://watchus-orcin.vercel.app`) + Supabase Cloud, smoke tests en prod, comprobaciones en `docs/production.md`.
-- **Fase 6 (completada):** hardening y preparación para producción — errores de render/ruta con fallback en español y sin stack traces, timeout en el cliente TMDB, invalidación de catálogo tras añadir títulos, accesibilidad (labels/aria en español, `aria-current`), retry en tarjetas de error, metadata básica (`lang`, description, theme-color), `vercel.json` con rewrite SPA, checklist de producción documentado en `docs/production.md` (incluye evaluaciones diferidas de PWA y tests E2E).
-- **Fase 5 (completada):** dashboard en `/app` con totales, "¿Qué vemos hoy?" y actividad reciente; catálogo movido a `/app/catalog`; estadísticas en `/app/stats` (totales, movie/tv, vistos por ambos, ratings, géneros top) derivadas en cliente; reseñas con UI (crear/editar/eliminar) en el detalle del título; tests SQL (`06_phase5.sql` incluida en la suite) y unitarios (stats/QVH).
-- **Fase 4 (completada):** catálogo compartido con TMDB — búsqueda (movie/tv/all, géneros en español, paginada), get-or-create race-safe en `titles`, estados individuales (pendiente/viendo/visto con `watched_at`), favoritos, calificación 0.5–5, "visto por ambos" derivado en memoria, detalle del título con TMDB on-demand (sin persistir), tests SQL RLS (`supabase/tests/rls/`) y unitarios (vitest).
-- Fase 3: auth (login/registro/recuperación), perfil, hogar de 2 integrantes con invitación por `join_code`, RLS probada.
+| Capa              | Tecnología                                                             |
+| ----------------- | ---------------------------------------------------------------------- |
+| Aplicación        | React 19, TypeScript 6, Vite 8                                         |
+| Rutas y datos     | TanStack Router (rutas por archivo, code splitting), TanStack Query 5  |
+| Interfaz          | Tailwind CSS 4, shadcn/ui sobre Radix UI, lucide-react, dnd-kit, Geist |
+| Backend           | Supabase: PostgreSQL 17, Auth (correo y contraseña), RLS, Realtime     |
+| Catálogo externo  | TMDB API v3                                                            |
+| Pruebas y calidad | Vitest, pruebas SQL de RLS con `psql`, ESLint, Prettier                |
+| Despliegue        | Vercel (SPA con rewrite a `index.html`)                                |
 
 ## Documentación
 
