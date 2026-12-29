@@ -8,6 +8,7 @@ import {
   LayoutGridIcon,
   SearchIcon,
   SofaIcon,
+  TvIcon,
   UserRoundIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -45,6 +46,13 @@ const tabs = [
     icon: SearchIcon,
     active: (pathname: string) => pathname.startsWith('/app/search'),
   },
+  {
+    to: '/app/donde-ver',
+    params: undefined,
+    label: 'Dónde ver',
+    icon: TvIcon,
+    active: (pathname: string) => pathname.startsWith('/app/donde-ver'),
+  },
 ]
 
 function AppLayout() {
@@ -81,7 +89,7 @@ function AppLayout() {
 
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-background/90 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/90 backdrop-blur-md md:hidden"
       >
         {tabs.map((tab) => {
           const active = tab.active(pathname)

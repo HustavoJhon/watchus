@@ -21,6 +21,7 @@ import { Route as PublicLoginRouteImport } from './routes/_public/login'
 import { Route as PublicRegisterRouteImport } from './routes/_public/register'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app/index'
 import { Route as AuthenticatedAppCatalogRouteImport } from './routes/_authenticated/app/catalog'
+import { Route as AuthenticatedAppDondeVerRouteImport } from './routes/_authenticated/app/donde-ver'
 import { Route as AuthenticatedAppHogarRouteImport } from './routes/_authenticated/app/hogar'
 import { Route as AuthenticatedAppSearchRouteImport } from './routes/_authenticated/app/search'
 import { Route as AuthenticatedAppStatsRouteImport } from './routes/_authenticated/app/stats'
@@ -87,6 +88,12 @@ const AuthenticatedAppCatalogRoute = AuthenticatedAppCatalogRouteImport.update({
   path: '/catalog',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppDondeVerRoute =
+  AuthenticatedAppDondeVerRouteImport.update({
+    id: '/donde-ver',
+    path: '/donde-ver',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppHogarRoute = AuthenticatedAppHogarRouteImport.update({
   id: '/hogar',
   path: '/hogar',
@@ -131,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/app/catalog': typeof AuthenticatedAppCatalogRoute
+  '/app/donde-ver': typeof AuthenticatedAppDondeVerRoute
   '/app/hogar': typeof AuthenticatedAppHogarRoute
   '/app/search': typeof AuthenticatedAppSearchRoute
   '/app/stats': typeof AuthenticatedAppStatsRoute
@@ -148,6 +156,7 @@ export interface FileRoutesByTo {
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/app/catalog': typeof AuthenticatedAppCatalogRoute
+  '/app/donde-ver': typeof AuthenticatedAppDondeVerRoute
   '/app/hogar': typeof AuthenticatedAppHogarRoute
   '/app/search': typeof AuthenticatedAppSearchRoute
   '/app/stats': typeof AuthenticatedAppStatsRoute
@@ -169,6 +178,7 @@ export interface FileRoutesById {
   '/_public/login': typeof PublicLoginRoute
   '/_public/register': typeof PublicRegisterRoute
   '/_authenticated/app/catalog': typeof AuthenticatedAppCatalogRoute
+  '/_authenticated/app/donde-ver': typeof AuthenticatedAppDondeVerRoute
   '/_authenticated/app/hogar': typeof AuthenticatedAppHogarRoute
   '/_authenticated/app/search': typeof AuthenticatedAppSearchRoute
   '/_authenticated/app/stats': typeof AuthenticatedAppStatsRoute
@@ -189,6 +199,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/app/catalog'
+    | '/app/donde-ver'
     | '/app/hogar'
     | '/app/search'
     | '/app/stats'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/app/catalog'
+    | '/app/donde-ver'
     | '/app/hogar'
     | '/app/search'
     | '/app/stats'
@@ -226,6 +238,7 @@ export interface FileRouteTypes {
     | '/_public/login'
     | '/_public/register'
     | '/_authenticated/app/catalog'
+    | '/_authenticated/app/donde-ver'
     | '/_authenticated/app/hogar'
     | '/_authenticated/app/search'
     | '/_authenticated/app/stats'
@@ -328,6 +341,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppCatalogRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/donde-ver': {
+      id: '/_authenticated/app/donde-ver'
+      path: '/donde-ver'
+      fullPath: '/app/donde-ver'
+      preLoaderRoute: typeof AuthenticatedAppDondeVerRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/hogar': {
       id: '/_authenticated/app/hogar'
       path: '/hogar'
@@ -375,6 +395,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAppRouteChildren {
   AuthenticatedAppCatalogRoute: typeof AuthenticatedAppCatalogRoute
+  AuthenticatedAppDondeVerRoute: typeof AuthenticatedAppDondeVerRoute
   AuthenticatedAppHogarRoute: typeof AuthenticatedAppHogarRoute
   AuthenticatedAppSearchRoute: typeof AuthenticatedAppSearchRoute
   AuthenticatedAppStatsRoute: typeof AuthenticatedAppStatsRoute
@@ -386,6 +407,7 @@ interface AuthenticatedAppRouteChildren {
 
 const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppCatalogRoute: AuthenticatedAppCatalogRoute,
+  AuthenticatedAppDondeVerRoute: AuthenticatedAppDondeVerRoute,
   AuthenticatedAppHogarRoute: AuthenticatedAppHogarRoute,
   AuthenticatedAppSearchRoute: AuthenticatedAppSearchRoute,
   AuthenticatedAppStatsRoute: AuthenticatedAppStatsRoute,
