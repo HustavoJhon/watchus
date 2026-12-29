@@ -452,6 +452,17 @@ function useRateMutation(userId: string | undefined, onSuccess: () => void) {
   })
 }
 
+/**
+ * Just the favorite toggle. Every card has one, and `useCatalogMutations`
+ * would set up all the catalog mutations once per card.
+ */
+export function useToggleFavorite(user?: User | null) {
+  const queryClient = useQueryClient()
+  return useFavoriteMutation(user?.id, () => {
+    void queryClient.invalidateQueries({ queryKey: ['catalog'] })
+  })
+}
+
 function useFavoriteMutation(
   userId: string | undefined,
   onSuccess: () => void,
@@ -777,6 +788,28 @@ function useReorderPersonalMutation(
   return useReorderQueueMutation(userId, queryClient, 'personal')
 }
 
+type ProgressIndex = ReturnType<typeof indexProgress>
+
+/**
+ * Every card reads the index, so it is built once per response and shared
+ * instead of once per card and render. Entries go away with their response.
+ */
+const progressIndexes = new WeakMap<
+  ProgressSeasonRow[],
+  { userId: string; index: ProgressIndex }
+>()
+
+export function sharedProgressIndex(
+  rows: ProgressSeasonRow[],
+  userId: string,
+): ProgressIndex {
+  const cached = progressIndexes.get(rows)
+  if (cached?.userId === userId) return cached.index
+  const index = indexProgress(rows, userId)
+  progressIndexes.set(rows, { userId, index })
+  return index
+}
+
 /**
  * Episode progress the viewer can read (theirs, and the partner's Hogar),
  * indexed by title. One request for the whole catalog.
@@ -787,7 +820,9 @@ export function useEpisodeProgress(user?: User | null) {
     queryKey: queryKeys.episodeProgress(userId ?? ''),
     queryFn: getProgressSeasons,
     enabled: Boolean(userId),
-    select: (rows: ProgressSeasonRow[]) => indexProgress(rows, userId ?? ''),
+    staleTime: 30 * 1000,
+    select: (rows: ProgressSeasonRow[]) =>
+      sharedProgressIndex(rows, userId ?? ''),
   })
 }
 

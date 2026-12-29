@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { queryKeys, titleSearchOptions } from '@/lib/queries'
+import {
+  queryKeys,
+  sharedProgressIndex,
+  titleSearchOptions,
+} from '@/lib/queries'
 import { resetGenreNamesCache } from '@/lib/tmdb/genres'
 
 describe('queryKeys', () => {
@@ -20,6 +24,25 @@ describe('queryKeys', () => {
     expect(queryKeys.householdProfiles(undefined)).not.toEqual(
       queryKeys.householdProfiles('h-1'),
     )
+  })
+})
+
+describe('sharedProgressIndex', () => {
+  it('is built once per response, and again for another viewer', () => {
+    const rows = [
+      {
+        user_id: 'u1',
+        title_id: 't1',
+        scope: 'shared' as const,
+        season_number: 1,
+        episodes: [1],
+        last_watched_at: '2026-12-01T00:00:00Z',
+      },
+    ]
+    const first = sharedProgressIndex(rows, 'u1')
+    expect(sharedProgressIndex(rows, 'u1')).toBe(first)
+    expect(sharedProgressIndex([...rows], 'u1')).not.toBe(first)
+    expect(sharedProgressIndex(rows, 'u2').get('t1')?.ownShared).toBeNull()
   })
 })
 

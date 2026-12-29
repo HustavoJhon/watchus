@@ -336,10 +336,11 @@ function SuggestionCard({
       <div className="aspect-[2/3] overflow-hidden bg-muted">
         {poster ? (
           <img
+            loading="lazy"
+            decoding="async"
             src={poster}
             alt={`Póster de ${candidate.title}`}
             className="size-full object-cover"
-            loading="lazy"
           />
         ) : null}
       </div>

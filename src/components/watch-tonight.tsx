@@ -120,10 +120,11 @@ export function WatchTonight() {
         >
           {poster ? (
             <img
+              loading="lazy"
+              decoding="async"
               src={poster}
               alt={`Póster de ${selected.title.title}`}
               className="aspect-[2/3] w-full object-cover transition-transform group-hover:scale-105"
-              loading="lazy"
             />
           ) : (
             <div className="flex aspect-[2/3] w-full items-center justify-center p-2">

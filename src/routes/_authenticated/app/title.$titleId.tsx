@@ -110,7 +110,7 @@ function TitleDetailPage() {
             src={backdrop}
             alt=""
             className="size-full object-cover"
-            loading="lazy"
+            fetchPriority="high"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-background to-background/20" />
         </div>

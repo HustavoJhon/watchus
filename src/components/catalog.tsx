@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { HeartIcon, StarIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
-import { useCatalogMutations } from '@/lib/queries'
+import { useToggleFavorite } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -131,8 +131,8 @@ function FavoriteButton({
   className?: string
 }) {
   const auth = useAuth()
-  const mutations = useCatalogMutations(auth.user)
-  const busy = mutations.favorite.isPending
+  const favorite = useToggleFavorite(auth.user)
+  const busy = favorite.isPending
   return (
     <Button
       type="button"
@@ -147,7 +147,7 @@ function FavoriteButton({
         className,
       )}
       onClick={() =>
-        mutations.favorite.mutate({
+        favorite.mutate({
           titleId: item.title.id,
           favorite: !item.ownFavorite,
         })
@@ -193,10 +193,11 @@ export function TitleCard({
       >
         {poster ? (
           <img
+            loading="lazy"
+            decoding="async"
             src={poster}
             alt={`Póster de ${title.title}`}
             className="size-full object-cover transition-transform group-hover:scale-105"
-            loading="lazy"
           />
         ) : (
           <div className="flex size-full items-center justify-center p-3">
