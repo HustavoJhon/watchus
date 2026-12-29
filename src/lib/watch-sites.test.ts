@@ -4,6 +4,7 @@ import {
   normalizeSiteUrl,
   pendingSuggestions,
   siteHost,
+  siteLogo,
   SUGGESTED_SITES,
 } from '@/lib/watch-sites'
 
@@ -49,6 +50,22 @@ describe('suggestions', () => {
     ]).map((site) => site.name)
     expect(names).not.toContain('Netflix')
     expect(names).toContain('YouTube')
+  })
+})
+
+describe('siteLogo', () => {
+  it('exists on disk for every suggestion', () => {
+    const files = Object.keys(import.meta.glob('/public/sites/*.webp'))
+    for (const site of SUGGESTED_SITES) {
+      expect(siteLogo(site.url)).toBe(site.logo)
+      expect(files).toContain(`/public${site.logo}`)
+    }
+  })
+
+  it('covers subdomains but not lookalike domains', () => {
+    expect(siteLogo('https://app.plex.tv/desktop')).toBe('/sites/plex.webp')
+    expect(siteLogo('https://notnetflix.com/')).toBeNull()
+    expect(siteLogo('https://netflix.com.example/')).toBeNull()
   })
 })
 

@@ -16,6 +16,7 @@ import {
   pendingSuggestions,
   SITE_NAME_MAX,
   siteHost,
+  siteLogo,
 } from '@/lib/watch-sites'
 import type { WatchSiteInput, WatchSiteRow } from '@/lib/watch-sites'
 
@@ -128,13 +129,17 @@ export function WatchSites() {
                   key={site.url}
                   type="button"
                   variant="outline"
-                  size="sm"
                   disabled={add.isPending}
                   aria-label={`Añadir ${site.name}`}
                   onClick={() => add.mutate(site, { onError: toastError })}
                 >
-                  <PlusIcon />
+                  <img
+                    src={site.logo}
+                    alt=""
+                    className="size-5 rounded-sm object-contain"
+                  />
                   {site.name}
+                  <PlusIcon />
                 </Button>
               ))}
             </div>
@@ -142,6 +147,28 @@ export function WatchSites() {
         ) : null}
       </Card>
     </>
+  )
+}
+
+/** The service's logo, or the initial for pages the app does not know. */
+function SiteIcon({ site }: { site: WatchSiteRow }) {
+  const logo = siteLogo(site.url)
+  if (logo) {
+    return (
+      <img
+        src={logo}
+        alt=""
+        className="size-9 shrink-0 rounded-md object-contain"
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden
+      className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 font-semibold text-primary uppercase"
+    >
+      {site.name.trim().slice(0, 1)}
+    </span>
   )
 }
 
@@ -164,12 +191,7 @@ function SiteCard({
         rel="noopener noreferrer"
         className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <span
-          aria-hidden
-          className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 font-semibold text-primary uppercase"
-        >
-          {site.name.trim().slice(0, 1)}
-        </span>
+        <SiteIcon site={site} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">
             {site.name}

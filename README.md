@@ -23,7 +23,7 @@ WatchUs es una aplicación web para dos personas que comparten hogar. Cada títu
 - **Inicio** con «Continuar viendo», «¿Qué vemos hoy?», la cola de Hogar, estadísticas y actividad reciente.
 - **Búsqueda** en el catálogo propio y en TMDB, y **recomendaciones** basadas en lo que ya tenéis.
 - **Notas** de 0,5 a 5 por título y por episodio, favoritos y una reseña por persona.
-- **Dónde ver**: una lista de páginas compartida por el hogar, con sugerencias y enlaces propios que cualquiera de los dos añade, edita o quita.
+- **Dónde ver**: una lista de páginas compartida por el hogar, con sugerencias (con su logo) y enlaces propios que cualquiera de los dos añade, edita o quita. Los logos pertenecen a sus respectivos titulares.
 - **Hogar de dos personas** con invitación por código; los cambios de Hogar llegan a la pareja en tiempo real.
 
 <p align="center">
