@@ -218,12 +218,17 @@ async function getCatalogRows(userId: string): Promise<{
   sharedOrder: OrderRow[]
   personalOrder: OrderRow[]
 }> {
-  const [sharedOrderQuery, personalOrderQuery, participationsQuery] =
-    await Promise.all([
-      getWatchlistOrder(),
-      getPersonalWatchlistOrder(),
-      getParticipations(),
-    ])
+  const [
+    sharedOrderQuery,
+    personalOrderQuery,
+    participationsQuery,
+    catalogQuery,
+  ] = await Promise.all([
+    getWatchlistOrder(),
+    getPersonalWatchlistOrder(),
+    getParticipations(),
+    getCatalog(),
+  ])
 
   // A database that has not run the per-list migration has no participations:
   // the lists still work from the order tables, without per-list statuses.
@@ -248,7 +253,6 @@ async function getCatalogRows(userId: string): Promise<{
   }
   const personalOrder = personalOrderQuery.data ?? []
 
-  const catalogQuery = await getCatalog()
   let rows = catalogQuery.data
   if (catalogQuery.error) {
     // Older database without `watch_scope`: retry without it and treat every
