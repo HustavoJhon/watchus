@@ -68,6 +68,13 @@ import {
   saveReview,
 } from '@/lib/reviews'
 import type { WatchlistScope } from '@/lib/watchlist'
+import {
+  addWatchSite,
+  deleteWatchSite,
+  getWatchSites,
+  updateWatchSite,
+} from '@/lib/watch-sites'
+import type { WatchSiteInput } from '@/lib/watch-sites'
 
 export const queryKeys = {
   profile: (userId: string) => ['profile', userId] as const,
@@ -93,6 +100,7 @@ export const queryKeys = {
   reviews: () => ['reviews'] as const,
   episodeRatings: (titleId: string) =>
     ['episode_ratings', 'title', titleId] as const,
+  watchSites: (userId: string) => ['watch_sites', userId] as const,
   seasonEpisodes: (tmdbId: number, seasonNumber: number) =>
     ['tmdb_season', tmdbId, seasonNumber] as const,
   titleSearch: (query: string, mediaType: SearchMediaType, page: number) =>
@@ -876,6 +884,32 @@ export function useEpisodeProgressMutation(user?: User | null) {
       void queryClient.invalidateQueries({ queryKey: ['catalog'] })
     },
   })
+}
+
+/** «Dónde ver»: the household's shared list of pages. */
+export function useWatchSites(user?: User | null) {
+  const userId = user?.id
+  return useQuery({
+    queryKey: queryKeys.watchSites(userId ?? ''),
+    queryFn: getWatchSites,
+    enabled: userId != null,
+    staleTime: 30 * 1000,
+  })
+}
+
+export function useWatchSiteMutations() {
+  const queryClient = useQueryClient()
+  const onSettled = () =>
+    queryClient.invalidateQueries({ queryKey: ['watch_sites'] })
+  return {
+    add: useMutation({ mutationFn: addWatchSite, onSettled }),
+    update: useMutation({
+      mutationFn: ({ id, input }: { id: string; input: WatchSiteInput }) =>
+        updateWatchSite(id, input),
+      onSettled,
+    }),
+    remove: useMutation({ mutationFn: deleteWatchSite, onSettled }),
+  }
 }
 
 /** How many rounds «Ver más» can chain before asking for «Otras sugerencias». */
