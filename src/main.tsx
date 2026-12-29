@@ -7,7 +7,11 @@ import './index.css'
 
 const queryClient = new QueryClient()
 
-const router = createRouter({ routeTree })
+const router = createRouter({
+  routeTree,
+  // Fetch a page's code on hover/touch, so it is there by the time of the click.
+  defaultPreload: 'intent',
+})
 
 declare module '@tanstack/react-router' {
   interface Register {
