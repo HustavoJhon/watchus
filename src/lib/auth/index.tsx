@@ -20,15 +20,27 @@ export {
   updateUserPassword,
 }
 
+const storeListeners = new Set<() => void>()
+let disposeAuth: (() => void) | null = null
+
 /**
  * Stable subscribe adapter for `useSyncExternalStore`. Lives at module level
  * so its identity never changes across renders: React only (re-)subscribes on
- * mount/unmount and never on re-render. Each subscription owns one Supabase
- * Auth listener and releases it (including the GoTrue subscription) via
- * `dispose` on cleanup.
+ * mount/unmount and never on re-render. All components share one Supabase Auth
+ * listener (a long list has several `useAuth` per card); it is opened by the
+ * first one and released, including the GoTrue subscription, by the last.
  */
 function subscribeAuth(onStoreChange: () => void) {
-  return subscribeToAuth(() => onStoreChange()).dispose
+  storeListeners.add(onStoreChange)
+  disposeAuth ??= subscribeToAuth(() => {
+    for (const listener of storeListeners) listener()
+  }).dispose
+  return () => {
+    storeListeners.delete(onStoreChange)
+    if (storeListeners.size > 0) return
+    disposeAuth?.()
+    disposeAuth = null
+  }
 }
 
 /**
