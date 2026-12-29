@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { ChevronDownIcon, RotateCcwIcon } from 'lucide-react'
 import { TitleCard } from '@/components/catalog'
 import { Button } from '@/components/ui/button'
@@ -15,7 +16,7 @@ const LIMIT = 24
  * «Terminados»: what the viewer finished in this list, collapsed by default.
  * «Ver otra vez» queues it again at the end; its date, rating and review stay.
  */
-export function FinishedList({
+export const FinishedList = memo(function FinishedList({
   scope,
   items,
 }: {
@@ -95,4 +96,4 @@ export function FinishedList({
       ) : null}
     </details>
   )
-}
+})

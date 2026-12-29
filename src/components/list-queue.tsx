@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { SearchIcon } from 'lucide-react'
 import { ReorderBoard } from '@/components/catalog-board'
@@ -15,7 +15,7 @@ import {
 } from '@/lib/catalog-order'
 import type { QueueMove } from '@/lib/catalog-order'
 import { listName } from '@/lib/lists'
-import type { ListSearch } from '@/lib/lists'
+import type { ListTypeFilter } from '@/lib/lists'
 import { useCatalogMutations } from '@/lib/queries'
 import { describeReorderError } from '@/lib/reorder-error'
 import { toast } from '@/lib/toast'
@@ -29,15 +29,20 @@ import { listStatusOf, pendingInScope } from '@/lib/watchlist'
  * Every move submits the list's full order (see `planQueueMove`), and while the
  * list is being saved its controls are disabled, so two reorders of the same
  * list can never race each other.
+ *
+ * Memoized (hence the plain props): typing in the filter re-renders the page
+ * on every letter, and the cards only have to follow the deferred `query`.
  */
-export function ListQueue({
+export const ListQueue = memo(function ListQueue({
   scope,
   items,
-  filters,
+  query,
+  type,
 }: {
   scope: WatchScope
   items: CatalogItem[]
-  filters: ListSearch
+  query: string
+  type: ListTypeFilter
 }) {
   const auth = useAuth()
   const mutations = useCatalogMutations(auth.user)
@@ -49,15 +54,12 @@ export function ListQueue({
 
   const full = pendingInScope(items, scope)
   const visible = pendingInScope(
-    filterCatalog(
-      items,
-      catalogSearch({ query: filters.q, type: filters.type }),
-    ),
+    filterCatalog(items, catalogSearch({ query, type })),
     scope,
   )
   const fullIds = full.map((item) => item.title.id)
   const visibleIds = visible.map((item) => item.title.id)
-  const narrowed = filters.type !== 'all' || filters.q.trim() !== ''
+  const narrowed = type !== 'all' || query.trim() !== ''
 
   function submitOrder(orderedIds: string[], movedId: string) {
     const movedTitle =
@@ -172,13 +174,13 @@ export function ListQueue({
     return (
       <Card className="flex flex-col items-center gap-2 bg-muted/40 p-8 text-center">
         <p className="text-sm font-medium">
-          {filters.q.trim()
-            ? `Nada en ${listName(scope)} coincide con «${filters.q.trim()}»`
+          {query.trim()
+            ? `Nada en ${listName(scope)} coincide con «${query.trim()}»`
             : 'Ningún título de este tipo en la lista'}
         </p>
-        {filters.q.trim() ? (
+        {query.trim() ? (
           <Button asChild variant="outline" size="sm">
-            <Link to="/app/search" search={{ q: filters.q.trim() }}>
+            <Link to="/app/search" search={{ q: query.trim() }}>
               <SearchIcon />
               Buscar en TMDB
             </Link>
@@ -203,7 +205,9 @@ export function ListQueue({
             item={item}
             scope={scope}
             disabled={saving}
-            available={availableQueueMoves(fullIds, visibleIds, item.title.id)}
+            available={() =>
+              availableQueueMoves(fullIds, visibleIds, item.title.id)
+            }
             onMove={(move) => onMove(item.title.id, move)}
             onSendTo={(target) => onSendTo(item, target)}
             onSetStatus={(status) => onSetStatus(item, status)}
@@ -213,7 +217,7 @@ export function ListQueue({
       />
     </>
   )
-}
+})
 
 function EmptyList({ scope }: { scope: WatchScope }) {
   return (

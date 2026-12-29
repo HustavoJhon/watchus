@@ -80,13 +80,37 @@ const moveItems: Array<{ move: QueueMove; label: string; icon: ReactNode }> = [
   { move: 'bottom', label: 'Mover al final', icon: <ArrowDownToLineIcon /> },
 ]
 
+interface QueueActionsProps {
+  item: CatalogItem
+  scope: WatchlistScope
+  /** Asked for when the menu opens: it walks the whole queue. */
+  available: () => Record<QueueMove, boolean>
+  disabled?: boolean
+  onMove: (move: QueueMove) => void
+  onSendTo: (scope: WatchlistScope) => void
+  onSetStatus: (status: WatchStatus) => void
+  onRemove: () => void
+}
+
 /**
  * Context menu of a card inside a queue: position changes first (the reason
  * the queue exists), then moving it to the other queue, then progress. Moves
  * that would change nothing are disabled rather than hidden, so the menu keeps
  * its shape and the user sees why (#1 cannot go up).
  */
-export function QueueActionsMenu({
+export function QueueActionsMenu(props: QueueActionsProps) {
+  return (
+    <DropdownMenu>
+      <MenuTrigger label={`Acciones para ${props.item.title.title}`} />
+      <DropdownMenuContent align="end" className="w-56">
+        <QueueActions {...props} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Mounted only while the menu is open. */
+function QueueActions({
   item,
   scope,
   available,
@@ -95,85 +119,74 @@ export function QueueActionsMenu({
   onSendTo,
   onSetStatus,
   onRemove,
-}: {
-  item: CatalogItem
-  scope: WatchlistScope
-  available: Record<QueueMove, boolean>
-  disabled?: boolean
-  onMove: (move: QueueMove) => void
-  onSendTo: (scope: WatchlistScope) => void
-  onSetStatus: (status: WatchStatus) => void
-  onRemove: () => void
-}) {
+}: QueueActionsProps) {
+  const moves = available()
   const sendOptions = queueSendOptions(item)
   // The viewer's own status in this list. In Hogar the partner may still be
   // watching a title the viewer already finished: it stays, and the viewer can
   // only undo their own part.
   const status = listStatusOf(item, scope)
   return (
-    <DropdownMenu>
-      <MenuTrigger label={`Acciones para ${item.title.title}`} />
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          {watchlistScopeLabel(scope)}
-        </DropdownMenuLabel>
-        {moveItems.map(({ move, label, icon }) => (
-          <DropdownMenuItem
-            key={move}
-            disabled={disabled || !available[move]}
-            onSelect={() => onMove(move)}
-          >
-            {icon}
-            {label}
-          </DropdownMenuItem>
-        ))}
-        {sendOptions.length > 0 ? <DropdownMenuSeparator /> : null}
-        {sendOptions.map((option) => (
-          <DropdownMenuItem
-            key={option.scope}
-            disabled={disabled}
-            onSelect={() => onSendTo(option.scope)}
-          >
-            <ListPlusIcon />
-            {option.label}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        {status === 'watchlist' ? (
-          <DropdownMenuItem
-            disabled={disabled}
-            onSelect={() => onSetStatus('watching')}
-          >
-            <PlayIcon />
-            Empezar a ver
-          </DropdownMenuItem>
-        ) : null}
-        {status !== 'watched' ? (
-          <DropdownMenuItem
-            disabled={disabled}
-            onSelect={() => onSetStatus('watched')}
-          >
-            <CheckIcon />
-            Marcar como visto
-          </DropdownMenuItem>
-        ) : null}
-        {status === 'watching' || status === 'watched' ? (
-          <DropdownMenuItem
-            disabled={disabled}
-            onSelect={() => onSetStatus('watchlist')}
-          >
-            <RotateCcwIcon />
-            Volver a pendiente
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem disabled={disabled} onSelect={onRemove}>
-          <XIcon />
-          Quitar de {watchlistScopeLabel(scope)}
+    <>
+      <DropdownMenuLabel className="text-xs text-muted-foreground">
+        {watchlistScopeLabel(scope)}
+      </DropdownMenuLabel>
+      {moveItems.map(({ move, label, icon }) => (
+        <DropdownMenuItem
+          key={move}
+          disabled={disabled || !moves[move]}
+          onSelect={() => onMove(move)}
+        >
+          {icon}
+          {label}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DetailItem item={item} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      ))}
+      {sendOptions.length > 0 ? <DropdownMenuSeparator /> : null}
+      {sendOptions.map((option) => (
+        <DropdownMenuItem
+          key={option.scope}
+          disabled={disabled}
+          onSelect={() => onSendTo(option.scope)}
+        >
+          <ListPlusIcon />
+          {option.label}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      {status === 'watchlist' ? (
+        <DropdownMenuItem
+          disabled={disabled}
+          onSelect={() => onSetStatus('watching')}
+        >
+          <PlayIcon />
+          Empezar a ver
+        </DropdownMenuItem>
+      ) : null}
+      {status !== 'watched' ? (
+        <DropdownMenuItem
+          disabled={disabled}
+          onSelect={() => onSetStatus('watched')}
+        >
+          <CheckIcon />
+          Marcar como visto
+        </DropdownMenuItem>
+      ) : null}
+      {status === 'watching' || status === 'watched' ? (
+        <DropdownMenuItem
+          disabled={disabled}
+          onSelect={() => onSetStatus('watchlist')}
+        >
+          <RotateCcwIcon />
+          Volver a pendiente
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuItem disabled={disabled} onSelect={onRemove}>
+        <XIcon />
+        Quitar de {watchlistScopeLabel(scope)}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DetailItem item={item} />
+    </>
   )
 }
 

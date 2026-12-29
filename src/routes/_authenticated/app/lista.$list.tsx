@@ -4,7 +4,7 @@ import {
   notFound,
   useNavigate,
 } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { FinishedList } from '@/components/finished-list'
 import { ListQueue } from '@/components/list-queue'
@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/lib/auth'
+import type { CatalogItem } from '@/lib/catalog'
 import {
   isListSlug,
   listName,
@@ -50,6 +51,8 @@ const hints = {
 
 const SEARCH_DEBOUNCE_MS = 250
 
+const NO_ITEMS: CatalogItem[] = []
+
 function ListPage() {
   const { list } = Route.useParams()
   const search = Route.useSearch()
@@ -60,8 +63,11 @@ function ListPage() {
   const { household, secondMember } = useHouseholdContext(auth.user)
 
   const scope = scopeOfList(list)
-  const items = catalogQuery.data ?? []
-  const count = pendingInScope(items, scope).length
+  const items = catalogQuery.data ?? NO_ITEMS
+  const count = useMemo(
+    () => pendingInScope(items, scope).length,
+    [items, scope],
+  )
 
   // The text box is local state mirrored to the URL after a short pause: typing
   // stays instant and the filter survives reloads and back/forward.
@@ -71,6 +77,9 @@ function ListPage() {
     setPrev({ list, q: search.q })
     setInput(search.q)
   }
+  // The box shows each letter at once; the cards follow in a render that the
+  // next letter can interrupt.
+  const filter = useDeferredValue(input)
 
   useEffect(() => {
     if (input.trim() === search.q.trim()) return
@@ -195,7 +204,8 @@ function ListPage() {
             key={scope}
             scope={scope}
             items={items}
-            filters={{ q: input, type: search.type }}
+            query={filter}
+            type={search.type}
           />
           <FinishedList scope={scope} items={items} />
         </>
