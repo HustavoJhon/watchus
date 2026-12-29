@@ -334,6 +334,17 @@ Un episodio visto por persona y lista. PK `(user_id, title_id, scope, tmdb_episo
 
 Cobertura: `14_episode_progress.sql`.
 
+### `watch_sites`
+
+Páginas de «Dónde ver». La lista es del hogar, no de una persona: `id`, `household_id` (lo rellena la base con `private.my_household_id()`), `name` (1 a 60 caracteres) y `url` (solo `http(s)`, única por hogar).
+
+| Operación     | Política                                                               |
+| ------------- | ---------------------------------------------------------------------- |
+| SELECT/DELETE | Filas de mi hogar.                                                     |
+| INSERT/UPDATE | Filas de mi hogar; el cliente solo tiene permiso sobre `name` y `url`. |
+
+No se publica en Realtime: los cambios de la pareja aparecen al volver a cargar la sección. Cobertura: `15_watch_sites.sql`.
+
 ### Realtime
 
 Las tres tablas (`user_title_state`, `household_watchlist_order`, `personal_watchlist_order`) están en la publicación `supabase_realtime` para que el cliente invalide la consulta del catálogo cuando el otro miembro cambia algo. El filtrado lo hace RLS: Realtime solo entrega filas que el llamante puede ver, así que la cola personal de la pareja nunca llega al navegador. `watch_progress` y `episode_progress` (Fase 13) **no** se publican: sus cambios en Hogar tocan `household_watchlist_order.updated_at`, que sí está publicada y filtrada por hogar, y eso avisa a la pareja; la cola personal sigue sin suscripción de borrados. `episode_ratings` no se suscribe: sus notas se piden al abrir el detalle de la serie y se refrescan tras cada cambio propio; las de la pareja aparecen en la siguiente carga.

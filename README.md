@@ -23,6 +23,7 @@ WatchUs es una aplicación web para dos personas que comparten hogar. Cada títu
 - **Inicio** con «Continuar viendo», «¿Qué vemos hoy?», la cola de Hogar, estadísticas y actividad reciente.
 - **Búsqueda** en el catálogo propio y en TMDB, y **recomendaciones** basadas en lo que ya tenéis.
 - **Notas** de 0,5 a 5 por título y por episodio, favoritos y una reseña por persona.
+- **Dónde ver**: una lista de páginas compartida por el hogar, con sugerencias y enlaces propios que cualquiera de los dos añade, edita o quita.
 - **Hogar de dos personas** con invitación por código; los cambios de Hogar llegan a la pareja en tiempo real.
 
 <p align="center">
@@ -210,11 +211,13 @@ Las migraciones son incrementales y no borran datos de usuario; se aplican en or
 | `20261202100000_title_original_title` | Título original para la búsqueda local                                                        |
 | `20261203100000_watch_progress`       | Hogar y Para mí: participación por persona y lista, RPC de listas y estado                    |
 | `20261203110000_episode_progress`     | Progreso de episodios por persona y lista, y vista agregada por temporada                     |
+| `20261228100000_watch_sites`          | Páginas de «Dónde ver», compartidas por el hogar                                              |
 
 Reglas principales:
 
 - RLS activa en todas las tablas expuestas. Solo el rol `authenticated` tiene acceso a las tablas de negocio; `anon` no lee ni escribe nada de ellas.
-- Cada persona escribe solo sus filas y lee las de su hogar, con una excepción: todo lo de **Para mí** (participaciones, progreso, cola, y también notas por episodio y reseñas de títulos que el otro tiene solo en su lista privada) es invisible para la pareja.
+- `watch_sites` es del hogar: los dos miembros leen, añaden, editan y borran las mismas filas, y solo admite direcciones `http(s)`.
+- En el resto, cada persona escribe solo sus filas y lee las de su hogar, con una excepción: todo lo de **Para mí** (participaciones, progreso, cola, y también notas por episodio y reseñas de títulos que el otro tiene solo en su lista privada) es invisible para la pareja.
 - `watch_progress` y `episode_progress` solo admiten `select`: toda escritura pasa por RPC (`add_title_to_list`, `set_title_status`, `remove_title_from_list`, `set_episodes_watched`, `reorder_*_watchlist`).
 - Las funciones `security definer` fijan `search_path = ''` y comprueban `auth.uid()`.
 - Un hogar admite como máximo dos miembros (trigger con bloqueo para evitar carreras).
