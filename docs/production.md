@@ -87,10 +87,13 @@ No hace falta configuración de build: Vite construye a `dist` (valor
 predeterminado de Vercel para `vite build`).
 
 - Framework preset: **Vite** (o Build Command `pnpm build`, Output `dist`).
-- El archivo `vercel.json` solo contiene la **rewrite SPA** necesaria para que
+- El archivo `vercel.json` contiene la **rewrite SPA** necesaria para que la
   navegación directa a rutas del router (p.ej. `/app/catalog` o
-  `/reset-password?recovery=true`) sirva `index.html` en vez de 404. No hay
-  más configuración.
+  `/reset-password?recovery=true`) sirva `index.html` en vez de 404, y la
+  caché de los estáticos: `/assets/` (nombres con hash) es inmutable durante un
+  año y `/sites/` y `/brand/` duran un día. Esas carpetas quedan fuera de la
+  rewrite para que un archivo que ya no existe dé 404 y no se guarde
+  `index.html` en su lugar.
 - Las tres variables de entorno están definidas en Vercel (production,
   preview y development). Desplegar desde el repo (rama principal) o con
   `npx vercel --prod` desde local.
