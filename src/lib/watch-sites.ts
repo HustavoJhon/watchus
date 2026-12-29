@@ -64,12 +64,6 @@ export const SUGGESTED_SITES: SuggestedSite[] = [
     logo: '/sites/pluto-tv.webp',
   },
   {
-    name: 'Tubi',
-    url: 'https://tubitv.com/',
-    domain: 'tubitv.com',
-    logo: '/sites/tubi.webp',
-  },
-  {
     name: 'ViX',
     url: 'https://vix.com/',
     domain: 'vix.com',
