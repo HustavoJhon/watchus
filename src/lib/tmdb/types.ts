@@ -47,6 +47,7 @@ export interface TmdbCredit {
   job?: string
   known_for_department?: string
   character?: string
+  profile_path?: string | null
   order?: number
 }
 
@@ -103,6 +104,7 @@ export interface TmdbDetailResponse extends TmdbMovieResult {
   genres?: TmdbGenre[]
   credits?: TmdbCreditsResponse
   videos?: TmdbVideosResponse
+  recommendations?: { results?: TmdbMovieResult[] }
   created_by?: Array<{ name?: string; id?: number }>
   seasons?: TmdbSeasonSummary[]
   /** TV only: the latest aired episode (null before the premiere). */
@@ -124,7 +126,6 @@ export interface TmdbEpisodePointer {
  */
 export interface TmdbSeedDetailResponse extends TmdbDetailResponse {
   belongs_to_collection?: { id: number; name?: string } | null
-  recommendations?: { results?: TmdbMovieResult[] }
   /** Movies: `keywords.keywords`; series: `keywords.results`. */
   keywords?: { keywords?: TmdbGenre[]; results?: TmdbGenre[] }
 }

@@ -177,3 +177,42 @@ describe('fetchSeriesSummary', () => {
     expect(summary.inProduction).toBe(false)
   })
 })
+
+describe('fetchTitleDetails for a title outside the catalog', () => {
+  it('returns it ready to add, with what TMDB recommends next', async () => {
+    vi.stubEnv('VITE_TMDB_API_KEY', 'secret')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          id: 7,
+          title: 'La llegada',
+          original_title: 'Arrival',
+          release_date: '2016-11-10',
+          overview: 'Naves.',
+          poster_path: '/a.jpg',
+          vote_average: 7.62,
+          vote_count: 10,
+          genres: [{ id: 18, name: 'Drama' }],
+          recommendations: {
+            results: [
+              { id: 8, title: 'Dune', poster_path: '/d.jpg' },
+              { id: 9, title: 'Sin póster', poster_path: null },
+            ],
+          },
+        }),
+      ),
+    )
+    const details = await fetchTitleDetails(7, 'movie')
+    expect(details.candidate).toMatchObject({
+      tmdbId: 7,
+      mediaType: 'movie',
+      title: 'La llegada',
+      originalTitle: 'Arrival',
+      year: 2016,
+      genres: ['Drama'],
+      voteAverage: 7.6,
+    })
+    expect(details.similar.map((title) => title.tmdbId)).toEqual([8])
+  })
+})

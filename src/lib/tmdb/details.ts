@@ -1,5 +1,6 @@
 import { tmdbGet } from './client'
-import { parseYear } from './mapper'
+import { mapMovieToCandidate, mapTvToCandidate, parseYear } from './mapper'
+import type { TitleCandidate } from './mapper'
 import type {
   TmdbDetailResponse,
   TmdbEpisodePointer,
@@ -10,9 +11,14 @@ import type {
 export interface CastMember {
   name: string
   character: string | null
+  photoPath: string | null
 }
 
 export interface TitleDetails {
+  /** The title itself, ready to be added to a list. */
+  candidate: TitleCandidate
+  /** What TMDB recommends next to it. */
+  similar: TitleCandidate[]
   /** First aired / premiere year, from the release date. */
   year: number | null
   /** Exact release date if TMDB provides one. */
@@ -104,7 +110,7 @@ export async function fetchTitleDetails(
   mediaType: TmdbMediaType,
 ): Promise<TitleDetails> {
   const detail = await tmdbGet<TmdbDetailResponse>(`/${mediaType}/${tmdbId}`, {
-    append_to_response: 'credits,videos',
+    append_to_response: 'credits,videos,recommendations',
   })
 
   const movieDate =
@@ -112,19 +118,28 @@ export async function fetchTitleDetails(
       ? (detail.release_date ?? null)
       : (detail.first_air_date ?? null)
 
+  const map = mediaType === 'movie' ? mapMovieToCandidate : mapTvToCandidate
+  const genres = (detail.genres ?? []).map((genre) => genre.name)
+
   return {
+    candidate: { ...map(detail, new Map()), genres },
+    similar: (detail.recommendations?.results ?? [])
+      .filter((raw) => raw.poster_path)
+      .slice(0, 12)
+      .map((raw) => map(raw, new Map())),
     year: parseYear(movieDate ?? undefined),
     releaseDate: movieDate,
     runtimeMinutes: mediaType === 'movie' ? (detail.runtime ?? null) : null,
     status: detail.status ?? null,
     tagline: detail.tagline ?? null,
-    genres: (detail.genres ?? []).map((genre) => genre.name),
+    genres,
     cast: (detail.credits?.cast ?? [])
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .slice(0, 10)
       .map((member) => ({
         name: member.name,
         character: member.character ?? null,
+        photoPath: member.profile_path ?? null,
       })),
     director: findDirector(detail),
     creators: (detail.created_by ?? []).map((creator) => creator.name ?? ''),
