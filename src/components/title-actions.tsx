@@ -22,8 +22,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useAuth } from '@/lib/auth'
 import type { CatalogItem, WatchStatus } from '@/lib/catalog'
 import type { QueueMove } from '@/lib/catalog-order'
+import { useListScopes } from '@/lib/queries'
 import {
   listStatusOf,
   queueSendOptions,
@@ -121,7 +123,7 @@ function QueueActions({
   onRemove,
 }: QueueActionsProps) {
   const moves = available()
-  const sendOptions = queueSendOptions(item)
+  const sendOptions = queueSendOptions(item, useListScopes(useAuth().user))
   // The viewer's own status in this list. In Hogar the partner may still be
   // watching a title the viewer already finished: it stays, and the viewer can
   // only undo their own part.
@@ -204,7 +206,7 @@ export function SendToQueueMenu({
   disabled?: boolean
   onSendTo: (scope: WatchlistScope) => void
 }) {
-  const options = queueSendOptions(item)
+  const options = queueSendOptions(item, useListScopes(useAuth().user))
   return (
     <DropdownMenu>
       <MenuTrigger label={`Acciones para ${item.title.title}`} />

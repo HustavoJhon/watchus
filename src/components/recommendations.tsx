@@ -3,16 +3,15 @@ import {
   HomeIcon,
   RefreshCwIcon,
   SparklesIcon,
-  StarIcon,
   UserRoundIcon,
 } from 'lucide-react'
+import { CandidateLink, InfoHint, TmdbScore } from '@/components/candidate-card'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/lib/auth'
 import type { CatalogItem } from '@/lib/catalog'
-import { describeListError } from '@/lib/list-messages'
-import { useCatalogMutations, useRecommendations } from '@/lib/queries'
+import { useAddCandidate, useRecommendations } from '@/lib/queries'
 import {
   explainReason,
   rankSeeds,
@@ -24,7 +23,6 @@ import type { RecommendationContext, Suggestion } from '@/lib/recommendations'
 import { posterUrl } from '@/lib/tmdb/config'
 import { tmdbUserMessage } from '@/lib/tmdb/errors'
 import type { TmdbMediaType } from '@/lib/tmdb/types'
-import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { watchlistScopeLabel } from '@/lib/watchlist'
 import type { WatchlistScope } from '@/lib/watchlist'
@@ -43,24 +41,27 @@ const mediaTypes: Array<{ value: TmdbMediaType; label: string }> = [
 
 /**
  * Suggestions in Búsqueda, before typing anything. «Para ustedes» grows from
- * Hogar, «Para mí» from the viewer's own list; movies and series apart. Each
- * card says why it is there and adds straight to either list.
+ * Hogar, «Para mí» from the viewer's own list; movies and series apart. With
+ * an empty list it shows what is popular instead. Each card says why it is
+ * there and adds straight to any of the viewer's lists.
  */
 export function Recommendations({
   items,
-  initialMediaType,
+  scopes,
+  mediaType,
+  onMediaTypeChange,
 }: {
   items: CatalogItem[]
-  initialMediaType: TmdbMediaType
+  scopes: WatchlistScope[]
+  mediaType: TmdbMediaType
+  onMediaTypeChange: (mediaType: TmdbMediaType) => void
 }) {
   const auth = useAuth()
-  const mutations = useCatalogMutations(auth.user)
-  const [context, setContext] = useState<RecommendationContext>('shared')
-  const [mediaType, setMediaType] = useState<TmdbMediaType>(initialMediaType)
+  const { add, adding } = useAddCandidate(auth.user)
+  const [context, setContext] = useState<RecommendationContext>(scopes[0])
   const [firstRound, setFirstRound] = useState(0)
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const [busyKey, setBusyKey] = useState<string | null>(null)
 
   const seeds = rankSeeds(items, context, mediaType)
   const catalogKeys = new Set(
@@ -83,7 +84,6 @@ export function Recommendations({
     firstRound,
     seeds: () => latest.current.seeds,
     excluded: () => latest.current.excluded,
-    enabled: seeds.length > 0,
   })
 
   const suggestions = visibleSuggestions(
@@ -93,7 +93,6 @@ export function Recommendations({
   )
   const shown = suggestions.slice(0, visibleCount)
   const view = recommendationsView({
-    seedCount: seeds.length,
     isLoading: query.isLoading || query.isFetchingNextPage,
     isError: query.isError,
     visibleCount: shown.length,
@@ -124,28 +123,6 @@ export function Recommendations({
     }
   }
 
-  function add(suggestion: Suggestion, scope: WatchlistScope) {
-    const key = tmdbKeyOf(suggestion.candidate.tmdbId, mediaType)
-    setBusyKey(key)
-    mutations.add.mutate(
-      { candidate: suggestion.candidate, scope },
-      {
-        onSuccess: () =>
-          toast({
-            title: `Añadido al final de ${watchlistScopeLabel(scope)}`,
-            description: suggestion.candidate.title,
-          }),
-        onError: (error) =>
-          toast({
-            title: `No se pudo añadir a ${watchlistScopeLabel(scope)}`,
-            description: describeListError(error, suggestion.candidate.title),
-            variant: 'destructive',
-          }),
-        onSettled: () => setBusyKey(null),
-      },
-    )
-  }
-
   const canLoadMore =
     view === 'ready' && (visibleCount < suggestions.length || query.hasNextPage)
 
@@ -161,7 +138,7 @@ export function Recommendations({
             className="flex items-center gap-1.5 text-base font-semibold"
           >
             <SparklesIcon className="size-4 text-favorite" />
-            Recomendaciones
+            {seeds.length > 0 ? 'Recomendaciones' : 'Populares esta semana'}
           </h2>
           {view === 'ready' || view === 'empty' ? (
             <Button
@@ -179,40 +156,35 @@ export function Recommendations({
           ) : null}
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
-          <Segmented
-            label="Para quién"
-            options={contexts}
-            value={context}
-            onChange={(value) => {
-              setContext(value)
-              reset()
-            }}
-          />
+          {scopes.length > 1 ? (
+            <Segmented
+              label="Para quién"
+              options={contexts}
+              value={context}
+              onChange={(value) => {
+                setContext(value)
+                reset()
+              }}
+            />
+          ) : null}
           <Segmented
             label="Tipo de recomendación"
             options={mediaTypes}
             value={mediaType}
             onChange={(value) => {
-              setMediaType(value)
+              onMediaTypeChange(value)
               reset()
             }}
           />
         </div>
       </header>
 
-      {view === 'no-seeds' ? (
-        <Card className="flex flex-col items-center gap-1 bg-muted/40 p-6 text-center">
-          <p className="text-sm font-medium">
-            {context === 'shared'
-              ? `Aún no hay ${mediaType === 'movie' ? 'películas' : 'series'} en Hogar`
-              : `Aún no tienes ${mediaType === 'movie' ? 'películas' : 'series'} en Para mí`}
-          </p>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Busca arriba y añade algunas: las sugerencias salen de lo que{' '}
-            {context === 'shared' ? 'tenéis' : 'tienes'} en la lista y de cómo
-            lo puntuáis.
-          </p>
-        </Card>
+      {seeds.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Cuando añadas {mediaType === 'movie' ? 'películas' : 'series'} a{' '}
+          {watchlistScopeLabel(context)}, las sugerencias se adaptarán a{' '}
+          {context === 'shared' ? 'vuestros' : 'tus'} gustos.
+        </p>
       ) : null}
 
       {view === 'loading' ? (
@@ -255,8 +227,9 @@ export function Recommendations({
                   <SuggestionCard
                     suggestion={suggestion}
                     reason={explainReason(suggestion.reason, context)}
-                    busy={busyKey === key}
-                    onAdd={(scope) => add(suggestion, scope)}
+                    scopes={scopes}
+                    busy={adding?.tmdbId === suggestion.candidate.tmdbId}
+                    onAdd={(scope) => add(suggestion.candidate, scope)}
                   />
                 </li>
               )
@@ -321,11 +294,13 @@ function Segmented<T extends string>({
 function SuggestionCard({
   suggestion,
   reason,
+  scopes,
   busy,
   onAdd,
 }: {
   suggestion: Suggestion
   reason: string
+  scopes: WatchlistScope[]
   busy: boolean
   onAdd: (scope: WatchlistScope) => void
 }) {
@@ -333,62 +308,51 @@ function SuggestionCard({
   const poster = posterUrl(candidate.posterPath, 300)
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="aspect-[2/3] overflow-hidden bg-muted">
+      <CandidateLink
+        candidate={candidate}
+        className="group relative block aspect-[2/3] overflow-hidden bg-muted"
+      >
         {poster ? (
           <img
             loading="lazy"
             decoding="async"
             src={poster}
             alt={`Póster de ${candidate.title}`}
-            className="size-full object-cover"
+            className="size-full object-cover transition-transform group-hover:scale-105"
           />
         ) : null}
-      </div>
+        <InfoHint />
+      </CandidateLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
-        <p className="line-clamp-2 text-sm leading-snug font-semibold">
+        <CandidateLink
+          candidate={candidate}
+          className="line-clamp-2 rounded-sm text-sm leading-snug font-semibold hover:underline"
+        >
           {candidate.title}
-        </p>
+        </CandidateLink>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>{candidate.year ?? '—'}</span>
-          {candidate.voteAverage != null ? (
-            <span
-              className="inline-flex items-center gap-0.5"
-              aria-label={`Valoración en TMDB: ${candidate.voteAverage.toLocaleString('es-ES')} de 10`}
-            >
-              <StarIcon className="size-3 fill-rating text-rating" />
-              {candidate.voteAverage.toLocaleString('es-ES', {
-                minimumFractionDigits: 1,
-              })}
-            </span>
-          ) : null}
+          <TmdbScore value={candidate.voteAverage} />
         </div>
         <p className="mt-auto line-clamp-2 text-xs text-muted-foreground italic">
           {reason}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-1 border-t border-border p-2">
-        <Button
-          size="sm"
-          variant="secondary"
-          className="min-w-0 px-1.5"
-          disabled={busy}
-          aria-label={`Añadir ${candidate.title} a Hogar`}
-          onClick={() => onAdd('shared')}
-        >
-          <HomeIcon />
-          Hogar
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="min-w-0 px-1.5"
-          disabled={busy}
-          aria-label={`Añadir ${candidate.title} a Para mí`}
-          onClick={() => onAdd('personal')}
-        >
-          <UserRoundIcon />
-          Para mí
-        </Button>
+      <div className="grid auto-cols-fr grid-flow-col gap-1 border-t border-border p-2">
+        {scopes.map((scope) => (
+          <Button
+            key={scope}
+            size="sm"
+            variant={scope === scopes[0] ? 'secondary' : 'ghost'}
+            className="min-w-0 px-1.5"
+            disabled={busy}
+            aria-label={`Añadir ${candidate.title} a ${watchlistScopeLabel(scope)}`}
+            onClick={() => onAdd(scope)}
+          >
+            {scope === 'shared' ? <HomeIcon /> : <UserRoundIcon />}
+            {watchlistScopeLabel(scope)}
+          </Button>
+        ))}
       </div>
     </article>
   )

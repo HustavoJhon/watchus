@@ -7,8 +7,8 @@ import {
   InfoIcon,
   ListPlusIcon,
   PlusIcon,
-  StarIcon,
 } from 'lucide-react'
+import { CandidateLink, InfoHint, TmdbScore } from '@/components/candidate-card'
 import { TitleCard, mediaTypeLabel } from '@/components/catalog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -23,7 +23,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/lib/auth'
 import type { CatalogItem } from '@/lib/catalog'
 import { catalogSearch, filterCatalog, rankByQuery } from '@/lib/catalog-filter'
-import { useCatalogMutations, useTitleSearch } from '@/lib/queries'
+import {
+  useAddCandidate,
+  useCatalogMutations,
+  useTitleSearch,
+} from '@/lib/queries'
 import { describeListError } from '@/lib/list-messages'
 import { indexByTmdb, placementLabel, tmdbKey } from '@/lib/recent'
 import { toast } from '@/lib/toast'
@@ -44,10 +48,12 @@ const LOCAL_LIMIT = 8
  */
 export function LocalSearchResults({
   items,
+  scopes,
   query,
   mediaType,
 }: {
   items: CatalogItem[]
+  scopes: WatchlistScope[]
   query: string
   mediaType: SearchMediaType
 }) {
@@ -63,7 +69,7 @@ export function LocalSearchResults({
     <section aria-labelledby="local-results" className="flex flex-col gap-2">
       <header className="flex items-baseline justify-between gap-2">
         <h2 id="local-results" className="text-sm font-semibold">
-          En vuestro catálogo
+          {scopes.includes('shared') ? 'En vuestro catálogo' : 'En tu catálogo'}
           <span className="ml-2 text-xs font-normal text-muted-foreground">
             {matches.length}
           </span>
@@ -95,6 +101,7 @@ export function LocalSearchResults({
  */
 export function TmdbSearchResults({
   items,
+  scopes,
   query,
   typing,
   mediaType,
@@ -102,6 +109,8 @@ export function TmdbSearchResults({
   onPageChange,
 }: {
   items: CatalogItem[]
+  /** The lists the viewer can add to. */
+  scopes: WatchlistScope[]
   query: string
   /** The user is still typing: results below belong to the previous query. */
   typing: boolean
@@ -111,6 +120,7 @@ export function TmdbSearchResults({
 }) {
   const auth = useAuth()
   const mutations = useCatalogMutations(auth.user)
+  const { add, adding } = useAddCandidate(auth.user)
   const search = useTitleSearch(query, { mediaType, page })
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
@@ -119,28 +129,6 @@ export function TmdbSearchResults({
   const totalPages = search.data?.totalPages ?? 0
   const trimmed = query.trim()
   const stale = typing || search.isPlaceholderData
-
-  function add(candidate: TitleCandidate, scope: WatchlistScope) {
-    const key = tmdbKey(candidate.tmdbId, candidate.mediaType)
-    setBusyKey(key)
-    mutations.add.mutate(
-      { candidate, scope },
-      {
-        onSuccess: () =>
-          toast({
-            title: `Añadido al final de ${watchlistScopeLabel(scope)}`,
-            description: candidate.title,
-          }),
-        onError: (error) =>
-          toast({
-            title: `No se pudo añadir a ${watchlistScopeLabel(scope)}`,
-            description: describeListError(error, candidate.title),
-            variant: 'destructive',
-          }),
-        onSettled: () => setBusyKey(null),
-      },
-    )
-  }
 
   function sendTo(item: CatalogItem, scope: WatchlistScope) {
     const key = tmdbKey(item.title.tmdb_id, item.title.media_type)
@@ -223,9 +211,14 @@ export function TmdbSearchResults({
               return (
                 <li key={key} className="list-none">
                   <TmdbResultCard
+                    scopes={scopes}
                     candidate={candidate}
                     existing={catalogByTmdb.get(key) ?? null}
-                    busy={busyKey === key}
+                    busy={
+                      busyKey === key ||
+                      (adding != null &&
+                        tmdbKey(adding.tmdbId, adding.mediaType) === key)
+                    }
                     onAdd={(scope) => add(candidate, scope)}
                     onSendTo={(item, scope) => sendTo(item, scope)}
                   />
@@ -266,12 +259,14 @@ export function TmdbSearchResults({
 }
 
 function TmdbResultCard({
+  scopes,
   candidate,
   existing,
   busy,
   onAdd,
   onSendTo,
 }: {
+  scopes: WatchlistScope[]
   candidate: TitleCandidate
   existing: CatalogItem | null
   busy: boolean
@@ -279,18 +274,22 @@ function TmdbResultCard({
   onSendTo: (item: CatalogItem, scope: WatchlistScope) => void
 }) {
   const poster = posterUrl(candidate.posterPath, 300)
-  const options = queueSendOptions(existing)
+  const options = queueSendOptions(existing, scopes)
 
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="relative aspect-[2/3] overflow-hidden bg-muted">
+      <CandidateLink
+        candidate={candidate}
+        existing={existing}
+        className="group relative block aspect-[2/3] overflow-hidden bg-muted"
+      >
         {poster ? (
           <img
             loading="lazy"
             decoding="async"
             src={poster}
             alt={`Póster de ${candidate.title}`}
-            className="size-full object-cover"
+            className="size-full object-cover transition-transform group-hover:scale-105"
           />
         ) : (
           <div className="flex size-full items-center justify-center p-3">
@@ -302,12 +301,17 @@ function TmdbResultCard({
         <span className="absolute top-1.5 left-1.5 rounded-md bg-background/75 px-1.5 py-0.5 text-[0.65rem] leading-none font-medium backdrop-blur-sm">
           {mediaTypeLabel(candidate.mediaType)}
         </span>
-      </div>
+        <InfoHint />
+      </CandidateLink>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
-        <p className="line-clamp-2 text-sm leading-snug font-semibold">
+        <CandidateLink
+          candidate={candidate}
+          existing={existing}
+          className="line-clamp-2 rounded-sm text-sm leading-snug font-semibold hover:underline"
+        >
           {candidate.title}
-        </p>
+        </CandidateLink>
         {candidate.originalTitle ? (
           <p className="line-clamp-1 text-xs text-muted-foreground">
             {candidate.originalTitle}
@@ -315,17 +319,7 @@ function TmdbResultCard({
         ) : null}
         <div className="mt-auto flex items-center gap-2 text-xs text-muted-foreground">
           <span>{candidate.year ?? '—'}</span>
-          {candidate.voteAverage != null ? (
-            <span
-              className="inline-flex items-center gap-0.5"
-              aria-label={`Valoración en TMDB: ${candidate.voteAverage.toLocaleString('es-ES')} de 10`}
-            >
-              <StarIcon className="size-3 fill-rating text-rating" />
-              {candidate.voteAverage.toLocaleString('es-ES', {
-                minimumFractionDigits: 1,
-              })}
-            </span>
-          ) : null}
+          <TmdbScore value={candidate.voteAverage} />
         </div>
         {existing ? (
           <p className="line-clamp-1 text-xs font-medium text-primary">

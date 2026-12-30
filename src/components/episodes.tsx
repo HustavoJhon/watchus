@@ -377,8 +377,8 @@ export function EpisodesSection({
           </Card>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Añádela a Hogar o a Para mí para llevar la cuenta de los episodios
-            que has visto.
+            Añádela a una lista para llevar la cuenta de los episodios que has
+            visto.
           </p>
         )}
       </header>

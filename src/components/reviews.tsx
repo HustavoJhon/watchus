@@ -57,7 +57,9 @@ export function ReviewsSection({ titleId }: { titleId: string }) {
       <header>
         <h2 className="text-base font-semibold">Reseñas</h2>
         <p className="text-xs text-muted-foreground">
-          Una reseña por persona, visible solo para tu hogar.
+          {profile?.household_id
+            ? 'Una reseña por persona, visible solo para tu hogar.'
+            : 'Solo tú ves tu reseña.'}
         </p>
       </header>
 
@@ -142,7 +144,7 @@ function MyReviewEditor({
         <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="¿Qué te pareció? Tu pareja podrá leerla…"
+          placeholder="¿Qué te pareció?"
           maxLength={2000}
           disabled={busy}
         />

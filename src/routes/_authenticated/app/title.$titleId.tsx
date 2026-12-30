@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeartIcon, Trash2Icon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,18 +7,28 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { RatingPicker, StateBadge, mediaTypeLabel } from '@/components/catalog'
 import { ListStatusPanel } from '@/components/list-status-panel'
 import { RemoveTitleDialog } from '@/components/remove-title-dialog'
+import {
+  SimilarTitles,
+  TitleBackdrop,
+  TitleCast,
+  TitleFacts,
+  TitleTrailer,
+} from '@/components/title-details'
 import { ReviewsSection } from '@/components/reviews'
 import { EpisodesSection } from '@/components/episodes'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth'
-import { listSearch } from '@/lib/lists'
+import { listOfScope, listSearch } from '@/lib/lists'
 import { addedAtOf } from '@/lib/catalog'
 import { addedLabel } from '@/lib/recent'
-import { queryKeys, useCatalog, useCatalogMutations } from '@/lib/queries'
+import {
+  useCatalog,
+  useCatalogMutations,
+  useListScopes,
+  useTitleDetails,
+} from '@/lib/queries'
 import { formatShortDate } from '@/lib/format'
-import { backdropUrl, posterUrl } from '@/lib/tmdb/config'
-import { fetchTitleDetails, trailerEmbedUrl } from '@/lib/tmdb/details'
-import type { SeriesSummary } from '@/lib/tmdb/details'
+import { posterUrl } from '@/lib/tmdb/config'
 import { tmdbUserMessage } from '@/lib/tmdb/errors'
 import type { TmdbMediaType } from '@/lib/tmdb/types'
 
@@ -44,31 +53,13 @@ function TitleDetailPage() {
   const { tmdbId, mediaType } = Route.useSearch()
   const auth = useAuth()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const catalogQuery = useCatalog(auth.user)
   const mutations = useCatalogMutations(auth.user)
+  const mainScope = useListScopes(auth.user)[0]
 
   const item = catalogQuery.data?.find((entry) => entry.title.id === titleId)
 
-  const detailsQuery = useQuery({
-    queryKey: ['tmdb_details', tmdbId, mediaType],
-    queryFn: async () => {
-      const details = await fetchTitleDetails(tmdbId!, mediaType!)
-      // The cards' light series summary is part of these details: cache it so
-      // the lists do not ask TMDB again for this series.
-      if (mediaType === 'tv') {
-        queryClient.setQueryData(queryKeys.seriesSummary(tmdbId!), {
-          seasons: details.seasons,
-          lastAired: details.lastAired,
-          nextToAir: details.nextToAir,
-          inProduction: details.inProduction,
-        } satisfies SeriesSummary)
-      }
-      return details
-    },
-    enabled: tmdbId != null && mediaType != null,
-    staleTime: 10 * 60 * 1000,
-  })
+  const detailsQuery = useTitleDetails(tmdbId, mediaType)
 
   const busy = mutations.rate.isPending || mutations.favorite.isPending
 
@@ -95,7 +86,6 @@ function TitleDetailPage() {
   const localTitleId = item.title.id
   const detail = detailsQuery.data
   const poster = posterUrl(item.title.poster_path, 500)
-  const backdrop = backdropUrl(item.title.backdrop_path, 1280)
 
   const myStatus = item.ownStatus
   const myWatchedAt = item.ownWatchedAt
@@ -104,17 +94,7 @@ function TitleDetailPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      {backdrop ? (
-        <div className="relative -mx-4 -mt-4 h-48 sm:-mx-6 sm:h-64">
-          <img
-            src={backdrop}
-            alt=""
-            className="size-full object-cover"
-            fetchPriority="high"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-background to-background/20" />
-        </div>
-      ) : null}
+      <TitleBackdrop path={item.title.backdrop_path} />
 
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="w-40 shrink-0 self-start overflow-hidden rounded-lg border border-border bg-muted">
@@ -163,34 +143,7 @@ function TitleDetailPage() {
           </p>
 
           {detail ? (
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
-              {detail.runtimeMinutes ? (
-                <>
-                  <dt className="text-muted-foreground">Duración</dt>
-                  <dd>{detail.runtimeMinutes} min</dd>
-                </>
-              ) : null}
-              {detail.releaseDate ? (
-                <>
-                  <dt className="text-muted-foreground">
-                    {mediaType === 'tv' ? 'Estreno' : 'Fecha'}
-                  </dt>
-                  <dd>{detail.releaseDate}</dd>
-                </>
-              ) : null}
-              {detail.director ? (
-                <>
-                  <dt className="text-muted-foreground">Director</dt>
-                  <dd>{detail.director}</dd>
-                </>
-              ) : null}
-              {detail.creators.length > 0 ? (
-                <>
-                  <dt className="text-muted-foreground">Creadores</dt>
-                  <dd>{detail.creators.join(', ')}</dd>
-                </>
-              ) : null}
-            </dl>
+            <TitleFacts details={detail} mediaType={item.title.media_type} />
           ) : null}
 
           {myWatchedAt ? (
@@ -200,17 +153,10 @@ function TitleDetailPage() {
             </p>
           ) : null}
 
-          {detail?.trailerKey ? (
-            <div className="aspect-video overflow-hidden rounded-lg border border-border">
-              <iframe
-                src={trailerEmbedUrl(detail.trailerKey)}
-                className="size-full"
-                title={`Tráiler de ${item.title.title}`}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            </div>
-          ) : null}
+          <TitleTrailer
+            trailerKey={detail?.trailerKey ?? null}
+            title={item.title.title}
+          />
 
           <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
             <p className="text-xs font-medium text-muted-foreground">
@@ -261,7 +207,7 @@ function TitleDetailPage() {
                   onRemoved={() =>
                     void navigate({
                       to: '/app/lista/$list',
-                      params: { list: 'hogar' },
+                      params: { list: listOfScope(mainScope) },
                       search: listSearch(),
                     })
                   }
@@ -285,37 +231,13 @@ function TitleDetailPage() {
             <EpisodesSection item={item} series={detail} />
           ) : null}
 
-          {detail ? (
-            <div>
-              <h2 className="mb-2 text-sm font-semibold">Reparto</h2>
-              {detail.cast.length > 0 ? (
-                <ul className="flex flex-wrap gap-1.5">
-                  {detail.cast.map((member) => (
-                    <li
-                      key={`${member.name}-${member.character}`}
-                      className="rounded-md border border-border bg-muted/40 px-2 py-1 text-xs"
-                    >
-                      <span className="font-medium">{member.name}</span>
-                      {member.character ? (
-                        <span className="text-muted-foreground">
-                          {' '}
-                          como {member.character}
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Sin reparto disponible.
-                </p>
-              )}
-            </div>
-          ) : null}
+          {detail ? <TitleCast cast={detail.cast} /> : null}
 
           <ReviewsSection titleId={localTitleId} />
         </div>
       </div>
+
+      {detail ? <SimilarTitles similar={detail.similar} /> : null}
 
       {detailsQuery.isLoading ? (
         <Skeleton className="h-48 w-full rounded-lg" />

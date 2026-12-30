@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { continueWatching, uniqueTitles } from '@/lib/continue-watching'
+import { continueWatching } from '@/lib/continue-watching'
 import type { TitleProgress } from '@/lib/episode-progress'
 import { makeItem, makeParticipation, makeTitle } from '@/lib/testing'
 
@@ -63,13 +63,5 @@ describe('continueWatching', () => {
     expect(continueWatching([both], undefined)).toEqual([
       { item: both, scope: 'shared' },
     ])
-  })
-})
-
-describe('uniqueTitles', () => {
-  it('keeps the first appearance of each title', () => {
-    const a = makeItem({ title: makeTitle({ id: 'a' }) })
-    const b = makeItem({ title: makeTitle({ id: 'b' }) })
-    expect(uniqueTitles([a, b, a])).toEqual([a, b])
   })
 })

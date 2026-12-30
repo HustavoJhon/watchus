@@ -11,6 +11,7 @@ import {
   getHousehold,
   getHouseholdProfiles,
   getUserProfile,
+  updateDisplayName,
 } from '@/lib/auth/local'
 import type { HouseholdRow, ProfileRow } from '@/lib/auth/local'
 import {
@@ -41,8 +42,14 @@ import {
   setEpisodesWatched,
 } from '@/lib/episode-progress'
 import type { EpisodeInput, ProgressSeasonRow } from '@/lib/episode-progress'
-import { fetchSeriesSummary } from '@/lib/tmdb/details'
-import { fetchRecommendationRound } from '@/lib/recommendations'
+import { fetchSeriesSummary, fetchTitleDetails } from '@/lib/tmdb/details'
+import type { SeriesSummary } from '@/lib/tmdb/details'
+import { describeListError } from '@/lib/list-messages'
+import { toast } from '@/lib/toast'
+import {
+  fetchPopularRound,
+  fetchRecommendationRound,
+} from '@/lib/recommendations'
 import type { RecommendationContext, Seed } from '@/lib/recommendations'
 import type { TmdbMediaType } from '@/lib/tmdb/types'
 import {
@@ -67,7 +74,10 @@ import {
   getReviewsForTitle,
   saveReview,
 } from '@/lib/reviews'
+import { WATCHLIST_SCOPES, watchlistScopeLabel } from '@/lib/watchlist'
 import type { WatchlistScope } from '@/lib/watchlist'
+import { fetchTonightRound } from '@/lib/watch'
+import type { TonightMode } from '@/lib/watch'
 import {
   addWatchSite,
   deleteWatchSite,
@@ -96,6 +106,8 @@ export const queryKeys = {
     mediaType: TmdbMediaType,
     firstRound: number,
   ) => ['recommendations', userId, context, mediaType, firstRound] as const,
+  watchTonight: (mode: TonightMode, recentIds: string[], round: number) =>
+    ['watch_tonight', mode, recentIds, round] as const,
   reviewForTitle: (titleId: string) => ['reviews', 'title', titleId] as const,
   reviews: () => ['reviews'] as const,
   episodeRatings: (titleId: string) =>
@@ -124,6 +136,19 @@ export function useMyProfile(user?: User | null) {
     staleTime: 5 * 60 * 1000,
   })
 }
+
+/**
+ * The lists the viewer has. Hogar only exists once they create or join a
+ * household; while the profile loads it is left out rather than flashed, and if
+ * the profile cannot be read it stays, so a member never loses access to it.
+ */
+export function useListScopes(user?: User | null): WatchlistScope[] {
+  const { data, isError } = useMyProfile(user)
+  const hasHousehold = data ? data.household_id != null : isError
+  return hasHousehold ? WATCHLIST_SCOPES : PERSONAL_ONLY
+}
+
+const PERSONAL_ONLY: WatchlistScope[] = ['personal']
 
 export function useHousehold(householdId?: string | null) {
   return useQuery({
@@ -163,7 +188,8 @@ export interface HouseholdContext {
 /**
  * Aggregates the signed-in user's profile, their household and household
  * members. Centralizes these queries so individual components never repeat
- * them. `secondMember` is null until the second user joins.
+ * them. `secondMember` is null until the second user joins. Without a household
+ * the viewer is the only member, so their name and activity still show.
  */
 export function useHouseholdContext(user?: User | null): HouseholdContext {
   const profileQuery = useMyProfile(user)
@@ -172,11 +198,13 @@ export function useHouseholdContext(user?: User | null): HouseholdContext {
   const householdQuery = useHousehold(householdId)
   const membersQuery = useHouseholdProfiles(householdId)
 
-  const members = membersQuery.data ?? []
+  const profile = profileQuery.data ?? null
+  const members =
+    membersQuery.data ?? (profile && !householdId ? [profile] : [])
   const secondMember = members.find((member) => member.id !== user?.id) ?? null
 
   return {
-    profile: profileQuery.data ?? null,
+    profile,
     household: householdQuery.data ?? null,
     members,
     secondMember,
@@ -840,6 +868,79 @@ export function useSeriesSummary(tmdbId: number | null, enabled = true) {
   })
 }
 
+/** Everything TMDB knows about a title, asked for when its page opens. */
+export function useTitleDetails(
+  tmdbId: number | undefined,
+  mediaType: TmdbMediaType | undefined,
+) {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: ['tmdb_details', tmdbId, mediaType],
+    queryFn: async () => {
+      const details = await fetchTitleDetails(tmdbId!, mediaType!)
+      // The cards' light series summary is part of these details: cache it so
+      // the lists do not ask TMDB again for this series.
+      if (mediaType === 'tv') {
+        queryClient.setQueryData(queryKeys.seriesSummary(tmdbId!), {
+          seasons: details.seasons,
+          lastAired: details.lastAired,
+          nextToAir: details.nextToAir,
+          inProduction: details.inProduction,
+        } satisfies SeriesSummary)
+      }
+      return details
+    },
+    enabled: tmdbId != null && mediaType != null,
+    staleTime: 10 * 60 * 1000,
+  })
+}
+
+/** Adds a TMDB title to a list and tells the user how it went. */
+export function useAddCandidate(user?: User | null) {
+  const queryClient = useQueryClient()
+  const mutation = useAddCandidateMutation(user?.id, () => {
+    void queryClient.invalidateQueries({ queryKey: ['catalog'] })
+  })
+  return {
+    isPending: mutation.isPending,
+    /** The title being added right now, if any. */
+    adding: mutation.isPending ? mutation.variables.candidate : null,
+    add: (candidate: TitleCandidate, scope: WatchlistScope) =>
+      mutation.mutate(
+        { candidate, scope },
+        {
+          onSuccess: () =>
+            toast({
+              title: `Añadido al final de ${watchlistScopeLabel(scope)}`,
+              description: candidate.title,
+            }),
+          onError: (error) =>
+            toast({
+              title: `No se pudo añadir a ${watchlistScopeLabel(scope)}`,
+              description: describeListError(error, candidate.title),
+              variant: 'destructive',
+            }),
+        },
+      ),
+  }
+}
+
+export function useUpdateDisplayName(user?: User | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (name: string) => {
+      if (!user) throw new Error('Sesión no iniciada.')
+      const { error } = await updateDisplayName(user.id, name)
+      if (error) throw error
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['profile'] }),
+        queryClient.invalidateQueries({ queryKey: ['household_profiles'] }),
+      ]),
+  })
+}
+
 export interface EpisodeMarkVariables {
   titleId: string
   scope: WatchScope
@@ -925,7 +1026,7 @@ export function useEpisodeProgressMutation(user?: User | null) {
   })
 }
 
-/** «Dónde ver»: the household's shared list of pages. */
+/** «Dónde ver»: the pages everyone has added. */
 export function useWatchSites(user?: User | null) {
   const userId = user?.id
   return useQuery({
@@ -960,6 +1061,7 @@ const MAX_ROUNDS = 6
  * part of the key: adding a suggestion to a list must not reshuffle what is on
  * screen (the added title just disappears, see `visibleSuggestions`).
  * `firstRound` changes with «Otras sugerencias», which starts from new seeds.
+ * With no seeds yet (a new user), a round is what is popular this week.
  */
 export function useRecommendations(options: {
   user?: User | null
@@ -968,7 +1070,6 @@ export function useRecommendations(options: {
   firstRound: number
   seeds: () => Seed[]
   excluded: () => ReadonlySet<string>
-  enabled: boolean
 }) {
   const userId = options.user?.id ?? ''
   return useInfiniteQuery({
@@ -978,18 +1079,43 @@ export function useRecommendations(options: {
       options.mediaType,
       options.firstRound,
     ),
-    queryFn: ({ pageParam }) =>
-      fetchRecommendationRound(
-        options.seeds(),
-        options.mediaType,
-        pageParam,
-        options.excluded(),
-      ),
+    queryFn: ({ pageParam }) => {
+      const seeds = options.seeds()
+      return seeds.length > 0
+        ? fetchRecommendationRound(
+            seeds,
+            options.mediaType,
+            pageParam,
+            options.excluded(),
+          )
+        : fetchPopularRound(options.mediaType, pageParam, options.excluded())
+    },
     initialPageParam: options.firstRound,
     getNextPageParam: (_last, pages, lastParam) =>
       pages.length < MAX_ROUNDS ? lastParam + 1 : undefined,
-    enabled: options.enabled && Boolean(userId),
+    enabled: Boolean(userId),
     staleTime: 30 * 60 * 1000,
+    retry: 1,
+  })
+}
+
+/** New titles for «¿Qué vemos hoy?»; the `list` mode needs no request. */
+export function useWatchTonight(
+  mode: TonightMode,
+  recent: CatalogItem[],
+  round: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: queryKeys.watchTonight(
+      mode,
+      recent.map((item) => item.title.id),
+      round,
+    ),
+    queryFn: () =>
+      mode === 'list' ? [] : fetchTonightRound(mode, recent, round),
+    enabled: enabled && mode !== 'list',
+    staleTime: 60 * 60 * 1000,
     retry: 1,
   })
 }

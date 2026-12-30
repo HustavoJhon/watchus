@@ -11,6 +11,8 @@ const router = createRouter({
   routeTree,
   // Fetch a page's code on hover/touch, so it is there by the time of the click.
   defaultPreload: 'intent',
+  // New pages open at the top; going back returns to where you were.
+  scrollRestoration: true,
 })
 
 declare module '@tanstack/react-router' {

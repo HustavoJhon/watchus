@@ -9,10 +9,13 @@ import {
   toDateInputValue,
 } from '@/lib/format'
 import { describeListError, statusToastTitle } from '@/lib/list-messages'
-import { useCatalogMutations, useHouseholdContext } from '@/lib/queries'
+import {
+  useCatalogMutations,
+  useHouseholdContext,
+  useListScopes,
+} from '@/lib/queries'
 import { toast } from '@/lib/toast'
 import {
-  WATCHLIST_SCOPES,
   isPendingInScope,
   listStatusOf,
   queueSendOptions,
@@ -33,9 +36,10 @@ const statusWord: Record<WatchStatus, string> = {
  * never touches the other, nor the partner's status.
  */
 export function ListStatusPanel({ item }: { item: CatalogItem }) {
+  const scopes = useListScopes(useAuth().user)
   return (
     <div className="flex flex-col divide-y divide-border">
-      {WATCHLIST_SCOPES.map((scope) => (
+      {scopes.map((scope) => (
         <ListRow key={scope} item={item} scope={scope} />
       ))}
     </div>

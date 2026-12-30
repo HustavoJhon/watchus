@@ -10,7 +10,7 @@ import {
   TmdbSearchResults,
 } from '@/components/search-results'
 import { useAuth } from '@/lib/auth'
-import { useCatalog } from '@/lib/queries'
+import { useCatalog, useListScopes, useMyProfile } from '@/lib/queries'
 import type { SearchMediaType } from '@/lib/tmdb/search'
 import { cn } from '@/lib/utils'
 
@@ -24,10 +24,15 @@ export const Route = createFileRoute('/_authenticated/app/search')({
   // `type` is optional so existing links (`{ q }`) keep working; absent = all.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { q: string; type?: 'movie' | 'tv' } => ({
+  ): { q: string; type?: 'movie' | 'tv'; page?: number } => ({
     q: typeof search.q === 'string' ? search.q : '',
     type:
       search.type === 'movie' || search.type === 'tv' ? search.type : undefined,
+    // Kept in the URL to come back to the same page of results.
+    page:
+      Number.isInteger(search.page) && Number(search.page) > 1
+        ? Number(search.page)
+        : undefined,
   }),
   component: SearchPage,
 })
@@ -41,18 +46,18 @@ function SearchPage() {
   const navigate = useNavigate()
   const auth = useAuth()
   const catalogQuery = useCatalog(auth.user)
+  const profileQuery = useMyProfile(auth.user)
+  const scopes = useListScopes(auth.user)
 
   const [prevQ, setPrevQ] = useState(params.q)
   const [input, setInput] = useState(params.q)
   const [debounced, setDebounced] = useState(params.q)
-  const [page, setPage] = useState(1)
 
   // Back/forward or a link from the catalog changed the URL: follow it.
   if (params.q !== prevQ) {
     setPrevQ(params.q)
     setInput(params.q)
     setDebounced(params.q)
-    setPage(1)
   }
 
   // TMDB is only asked once typing pauses. The local catalog is matched on
@@ -61,7 +66,6 @@ function SearchPage() {
     if (input.trim() === debounced.trim()) return
     const timeout = setTimeout(() => {
       setDebounced(input)
-      setPage(1)
       void navigate({
         to: '/app/search',
         search: { q: input.trim(), type: params.type },
@@ -72,7 +76,6 @@ function SearchPage() {
   }, [input, debounced, navigate, params.type])
 
   function setType(type: SearchMediaType) {
-    setPage(1)
     void navigate({
       to: '/app/search',
       search: { q: input.trim(), type: type === 'all' ? undefined : type },
@@ -91,7 +94,11 @@ function SearchPage() {
         onSubmit={(event) => {
           event.preventDefault()
           setDebounced(input)
-          setPage(1)
+          void navigate({
+            to: '/app/search',
+            search: { q: input.trim(), type: params.type },
+            replace: true,
+          })
         }}
       >
         <div className="relative">
@@ -138,13 +145,15 @@ function SearchPage() {
       {!input.trim() ? (
         <>
           <p className="text-sm text-muted-foreground">
-            Escribe el nombre de una película o serie: verás primero lo que ya
-            tenéis y debajo los resultados de TMDB.
+            Busca un título o toca cualquier póster para ver su sinopsis, el
+            tráiler y el reparto.
           </p>
-          {catalogQuery.data ? (
+          {catalogQuery.data && !profileQuery.isLoading ? (
             <Recommendations
               items={items}
-              initialMediaType={mediaType === 'tv' ? 'tv' : 'movie'}
+              scopes={scopes}
+              mediaType={mediaType === 'tv' ? 'tv' : 'movie'}
+              onMediaTypeChange={setType}
             />
           ) : catalogQuery.isError ? null : (
             <Skeleton className="h-64 w-full rounded-lg" />
@@ -154,16 +163,24 @@ function SearchPage() {
         <>
           <LocalSearchResults
             items={items}
+            scopes={scopes}
             query={input}
             mediaType={mediaType}
           />
           <TmdbSearchResults
             items={items}
+            scopes={scopes}
             query={debounced}
             typing={input.trim() !== debounced.trim()}
             mediaType={mediaType}
-            page={page}
-            onPageChange={setPage}
+            page={params.page ?? 1}
+            onPageChange={(page) =>
+              void navigate({
+                to: '/app/search',
+                search: { ...params, page },
+                replace: true,
+              })
+            }
           />
         </>
       )}

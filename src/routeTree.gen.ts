@@ -23,11 +23,13 @@ import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppCatalogRouteImport } from './routes/_authenticated/app/catalog'
 import { Route as AuthenticatedAppDondeVerRouteImport } from './routes/_authenticated/app/donde-ver'
 import { Route as AuthenticatedAppHogarRouteImport } from './routes/_authenticated/app/hogar'
+import { Route as AuthenticatedAppPerfilRouteImport } from './routes/_authenticated/app/perfil'
 import { Route as AuthenticatedAppSearchRouteImport } from './routes/_authenticated/app/search'
 import { Route as AuthenticatedAppStatsRouteImport } from './routes/_authenticated/app/stats'
 import { Route as AuthenticatedAppWatchlistRouteImport } from './routes/_authenticated/app/watchlist'
 import { Route as AuthenticatedAppListaListRouteImport } from './routes/_authenticated/app/lista.$list'
 import { Route as AuthenticatedAppTitleTitleIdRouteImport } from './routes/_authenticated/app/title.$titleId'
+import { Route as AuthenticatedAppInfoMediaTypeTmdbIdRouteImport } from './routes/_authenticated/app/info.$mediaType.$tmdbId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -99,6 +101,11 @@ const AuthenticatedAppHogarRoute = AuthenticatedAppHogarRouteImport.update({
   path: '/hogar',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppPerfilRoute = AuthenticatedAppPerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppSearchRoute = AuthenticatedAppSearchRouteImport.update({
   id: '/search',
   path: '/search',
@@ -127,6 +134,12 @@ const AuthenticatedAppTitleTitleIdRoute =
     path: '/title/$titleId',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppInfoMediaTypeTmdbIdRoute =
+  AuthenticatedAppInfoMediaTypeTmdbIdRouteImport.update({
+    id: '/info/$mediaType/$tmdbId',
+    path: '/info/$mediaType/$tmdbId',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -140,12 +153,14 @@ export interface FileRoutesByFullPath {
   '/app/catalog': typeof AuthenticatedAppCatalogRoute
   '/app/donde-ver': typeof AuthenticatedAppDondeVerRoute
   '/app/hogar': typeof AuthenticatedAppHogarRoute
+  '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/search': typeof AuthenticatedAppSearchRoute
   '/app/stats': typeof AuthenticatedAppStatsRoute
   '/app/watchlist': typeof AuthenticatedAppWatchlistRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/lista/$list': typeof AuthenticatedAppListaListRoute
   '/app/title/$titleId': typeof AuthenticatedAppTitleTitleIdRoute
+  '/app/info/$mediaType/$tmdbId': typeof AuthenticatedAppInfoMediaTypeTmdbIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -158,12 +173,14 @@ export interface FileRoutesByTo {
   '/app/catalog': typeof AuthenticatedAppCatalogRoute
   '/app/donde-ver': typeof AuthenticatedAppDondeVerRoute
   '/app/hogar': typeof AuthenticatedAppHogarRoute
+  '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/search': typeof AuthenticatedAppSearchRoute
   '/app/stats': typeof AuthenticatedAppStatsRoute
   '/app/watchlist': typeof AuthenticatedAppWatchlistRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/lista/$list': typeof AuthenticatedAppListaListRoute
   '/app/title/$titleId': typeof AuthenticatedAppTitleTitleIdRoute
+  '/app/info/$mediaType/$tmdbId': typeof AuthenticatedAppInfoMediaTypeTmdbIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -180,12 +197,14 @@ export interface FileRoutesById {
   '/_authenticated/app/catalog': typeof AuthenticatedAppCatalogRoute
   '/_authenticated/app/donde-ver': typeof AuthenticatedAppDondeVerRoute
   '/_authenticated/app/hogar': typeof AuthenticatedAppHogarRoute
+  '/_authenticated/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/_authenticated/app/search': typeof AuthenticatedAppSearchRoute
   '/_authenticated/app/stats': typeof AuthenticatedAppStatsRoute
   '/_authenticated/app/watchlist': typeof AuthenticatedAppWatchlistRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/lista/$list': typeof AuthenticatedAppListaListRoute
   '/_authenticated/app/title/$titleId': typeof AuthenticatedAppTitleTitleIdRoute
+  '/_authenticated/app/info/$mediaType/$tmdbId': typeof AuthenticatedAppInfoMediaTypeTmdbIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -201,12 +220,14 @@ export interface FileRouteTypes {
     | '/app/catalog'
     | '/app/donde-ver'
     | '/app/hogar'
+    | '/app/perfil'
     | '/app/search'
     | '/app/stats'
     | '/app/watchlist'
     | '/app/'
     | '/app/lista/$list'
     | '/app/title/$titleId'
+    | '/app/info/$mediaType/$tmdbId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -219,12 +240,14 @@ export interface FileRouteTypes {
     | '/app/catalog'
     | '/app/donde-ver'
     | '/app/hogar'
+    | '/app/perfil'
     | '/app/search'
     | '/app/stats'
     | '/app/watchlist'
     | '/app'
     | '/app/lista/$list'
     | '/app/title/$titleId'
+    | '/app/info/$mediaType/$tmdbId'
   id:
     | '__root__'
     | '/'
@@ -240,12 +263,14 @@ export interface FileRouteTypes {
     | '/_authenticated/app/catalog'
     | '/_authenticated/app/donde-ver'
     | '/_authenticated/app/hogar'
+    | '/_authenticated/app/perfil'
     | '/_authenticated/app/search'
     | '/_authenticated/app/stats'
     | '/_authenticated/app/watchlist'
     | '/_authenticated/app/'
     | '/_authenticated/app/lista/$list'
     | '/_authenticated/app/title/$titleId'
+    | '/_authenticated/app/info/$mediaType/$tmdbId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -355,6 +380,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppHogarRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/perfil': {
+      id: '/_authenticated/app/perfil'
+      path: '/perfil'
+      fullPath: '/app/perfil'
+      preLoaderRoute: typeof AuthenticatedAppPerfilRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/search': {
       id: '/_authenticated/app/search'
       path: '/search'
@@ -390,6 +422,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppTitleTitleIdRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/info/$mediaType/$tmdbId': {
+      id: '/_authenticated/app/info/$mediaType/$tmdbId'
+      path: '/info/$mediaType/$tmdbId'
+      fullPath: '/app/info/$mediaType/$tmdbId'
+      preLoaderRoute: typeof AuthenticatedAppInfoMediaTypeTmdbIdRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
   }
 }
 
@@ -397,24 +436,29 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppCatalogRoute: typeof AuthenticatedAppCatalogRoute
   AuthenticatedAppDondeVerRoute: typeof AuthenticatedAppDondeVerRoute
   AuthenticatedAppHogarRoute: typeof AuthenticatedAppHogarRoute
+  AuthenticatedAppPerfilRoute: typeof AuthenticatedAppPerfilRoute
   AuthenticatedAppSearchRoute: typeof AuthenticatedAppSearchRoute
   AuthenticatedAppStatsRoute: typeof AuthenticatedAppStatsRoute
   AuthenticatedAppWatchlistRoute: typeof AuthenticatedAppWatchlistRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppListaListRoute: typeof AuthenticatedAppListaListRoute
   AuthenticatedAppTitleTitleIdRoute: typeof AuthenticatedAppTitleTitleIdRoute
+  AuthenticatedAppInfoMediaTypeTmdbIdRoute: typeof AuthenticatedAppInfoMediaTypeTmdbIdRoute
 }
 
 const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppCatalogRoute: AuthenticatedAppCatalogRoute,
   AuthenticatedAppDondeVerRoute: AuthenticatedAppDondeVerRoute,
   AuthenticatedAppHogarRoute: AuthenticatedAppHogarRoute,
+  AuthenticatedAppPerfilRoute: AuthenticatedAppPerfilRoute,
   AuthenticatedAppSearchRoute: AuthenticatedAppSearchRoute,
   AuthenticatedAppStatsRoute: AuthenticatedAppStatsRoute,
   AuthenticatedAppWatchlistRoute: AuthenticatedAppWatchlistRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppListaListRoute: AuthenticatedAppListaListRoute,
   AuthenticatedAppTitleTitleIdRoute: AuthenticatedAppTitleTitleIdRoute,
+  AuthenticatedAppInfoMediaTypeTmdbIdRoute:
+    AuthenticatedAppInfoMediaTypeTmdbIdRoute,
 }
 
 const AuthenticatedAppRouteWithChildren =

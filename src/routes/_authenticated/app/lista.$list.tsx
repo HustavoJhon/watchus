@@ -60,7 +60,7 @@ function ListPage() {
   const auth = useAuth()
   const catalogQuery = useCatalog(auth.user)
   useCatalogRealtime(auth.user)
-  const { household, secondMember } = useHouseholdContext(auth.user)
+  const { profile, household, secondMember } = useHouseholdContext(auth.user)
 
   const scope = scopeOfList(list)
   const items = catalogQuery.data ?? NO_ITEMS
@@ -93,6 +93,22 @@ function ListPage() {
     }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timeout)
   }, [input, search, list, navigate])
+
+  // Only reachable by an old link: without a household there is no Hogar.
+  if (scope === 'shared' && profile && !profile.household_id) {
+    return (
+      <Card className="flex flex-col items-center gap-2 bg-muted/40 p-8 text-center">
+        <h1 className="text-sm font-medium">Todavía no tienes un hogar</h1>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          Crea uno, o únete al de tu pareja, para compartir una lista de lo que
+          vais a ver juntos.
+        </p>
+        <Button asChild className="mt-2">
+          <Link to="/onboarding">Crear o unirme a un hogar</Link>
+        </Button>
+      </Card>
+    )
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-4">

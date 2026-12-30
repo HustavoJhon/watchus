@@ -4,6 +4,7 @@ import {
   fetchRecommendationRound,
   rankSeeds,
   rankSuggestions,
+  fetchPopularRound,
   recommendationsView,
   seedsForRound,
   tmdbKeyOf,
@@ -176,13 +177,11 @@ describe('explainReason', () => {
 
 describe('recommendationsView', () => {
   const base = {
-    seedCount: 3,
     isLoading: false,
     isError: false,
     visibleCount: 0,
   }
   it('maps every state', () => {
-    expect(recommendationsView({ ...base, seedCount: 0 })).toBe('no-seeds')
     expect(recommendationsView({ ...base, isLoading: true })).toBe('loading')
     expect(recommendationsView({ ...base, isError: true })).toBe('error')
     expect(recommendationsView(base)).toBe('empty')
@@ -314,6 +313,30 @@ describe('fetchRecommendationRound', () => {
         new Set(),
       ),
     ).rejects.toBeTruthy()
+  })
+
+  it('offers what is popular, minus the catalog, page by page', async () => {
+    const fetchMock = vi.fn((input: string) => {
+      const url = new URL(input)
+      if (url.pathname === '/3/trending/tv/week') {
+        expect(url.searchParams.get('page')).toBe('3')
+        return Promise.resolve(
+          json({ page: 3, total_pages: 9, results: [raw(1), raw(2)] }),
+        )
+      }
+      // Without genre names the suggestions still arrive.
+      return Promise.reject(new Error('down'))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const round = await fetchPopularRound(
+      'tv',
+      2,
+      new Set([tmdbKeyOf(1, 'tv')]),
+    )
+    expect(round.suggestions.map((s) => s.candidate.tmdbId)).toEqual([2])
+    expect(explainReason(round.suggestions[0].reason, 'personal')).toBe(
+      'Popular esta semana',
+    )
   })
 
   it('asks nothing without seeds', async () => {

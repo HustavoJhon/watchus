@@ -1,8 +1,9 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
-import { LogOutIcon, UsersIcon } from 'lucide-react'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { LogOutIcon, UserRoundIcon, UsersIcon } from 'lucide-react'
+import { HeaderNav, HeaderSearch } from '@/components/app-nav'
+import { UserAvatar } from '@/components/user-avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,43 +44,69 @@ function AuthenticatedLayout() {
   return (
     <div className="flex min-h-svh flex-col">
       <RedirectWhenUnauthenticated />
-      <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link to="/app" className="flex items-center gap-2 font-semibold">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 sm:px-6 lg:gap-6">
+          <Link
+            to="/app"
+            aria-label="WatchUs, ir a Inicio"
+            className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight"
+          >
             <img src="/brand/watchus-mark.svg" alt="" className="size-8" />
-            WatchUs
+            <span className="md:hidden lg:inline">WatchUs</span>
           </Link>
-          {profile ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger className="flex items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <Avatar size="sm">
-                  <AvatarFallback>
-                    {profile.display_name.slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <span className="hidden text-sm font-medium sm:block">
-                  {profile.display_name}
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{profile.display_name}</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/app/hogar">
-                    <UsersIcon />
-                    Pareja e invitación
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => void signOut()}
+          <HeaderNav />
+          <div className="ml-auto flex items-center gap-3">
+            <HeaderSearch />
+            {profile ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`Cuenta de ${profile.display_name}`}
+                  className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <LogOutIcon />
-                  Cerrar sesión
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+                  <UserAvatar
+                    id={profile.id}
+                    name={profile.display_name}
+                    className="size-9"
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuLabel>
+                    <span className="block truncate">
+                      {profile.display_name}
+                    </span>
+                    <span className="block truncate text-xs font-normal text-muted-foreground">
+                      {auth.user?.email}
+                    </span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/app/perfil">
+                      <UserRoundIcon />
+                      Perfil y estadísticas
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link
+                      to={profile.household_id ? '/app/hogar' : '/onboarding'}
+                    >
+                      <UsersIcon />
+                      {profile.household_id
+                        ? 'Pareja e invitación'
+                        : 'Crear o unirme a un hogar'}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => void signOut()}
+                  >
+                    <LogOutIcon />
+                    Cerrar sesión
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+          </div>
         </div>
       </header>
       <main className="flex flex-1 flex-col">

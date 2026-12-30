@@ -118,9 +118,13 @@ export interface QueueSendOption {
  *                                               completion date, rating and
  *                                               review are kept)
  * Lists the title is already in are not offered. `null` = not in the catalog.
+ * `scopes`: the lists the viewer has (see `useListScopes`).
  */
-export function queueSendOptions(item: CatalogItem | null): QueueSendOption[] {
-  return WATCHLIST_SCOPES.flatMap((scope) => {
+export function queueSendOptions(
+  item: CatalogItem | null,
+  scopes: WatchlistScope[] = WATCHLIST_SCOPES,
+): QueueSendOption[] {
+  return scopes.flatMap((scope) => {
     const target = watchlistScopeLabel(scope)
     if (!item) return [{ scope, label: `Añadir a ${target}` }]
     if (isPendingInScope(item, scope)) return []

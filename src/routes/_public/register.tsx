@@ -50,7 +50,7 @@ function RegisterPage() {
       if (error) throw error
 
       if (data.session) {
-        setMessage('Cuenta creada. Redirigiendo a tu nuevo hogar…')
+        setMessage('Cuenta creada. Entrando en WatchUs…')
       } else {
         setMessage('Revisa tu correo electrónico para confirmar tu cuenta.')
       }
@@ -70,7 +70,7 @@ function RegisterPage() {
         <CardHeader>
           <CardTitle className="text-base">Registrarme</CardTitle>
           <CardDescription>
-            Luego podrás crear o unirte a un hogar.
+            Empieza por tu cuenta; podrás crear un hogar cuando quieras.
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>

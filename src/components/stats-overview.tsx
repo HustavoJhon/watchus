@@ -34,6 +34,7 @@ export function StatsOverview({
   viewerId: string
 }) {
   const stats = computeStats(items, reviews, members, viewerId)
+  const solo = members.length < 2
 
   const statusSegments: ChartSegment[] = [
     {
@@ -97,8 +98,9 @@ export function StatsOverview({
         <CardHeader>
           <CardTitle className="text-base">Estado de la biblioteca</CardTitle>
           <CardDescription>
-            Cada título cuenta una sola vez, aunque ambos miembros tengan
-            estados distintos.
+            {solo
+              ? 'Cada título cuenta una sola vez.'
+              : 'Cada título cuenta una sola vez, aunque ambos miembros tengan estados distintos.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -124,7 +126,8 @@ export function StatsOverview({
         <CardHeader>
           <CardTitle className="text-base">Películas vs series</CardTitle>
           <CardDescription>
-            Composición del catálogo compartido ({totalTitles} títulos).
+            Composición {solo ? 'de tu catálogo' : 'del catálogo compartido'} (
+            {totalTitles} títulos).
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -145,7 +148,9 @@ export function StatsOverview({
         <CardHeader>
           <CardTitle className="text-base">Progreso de la biblioteca</CardTitle>
           <CardDescription>
-            Títulos vistos por al menos un miembro del hogar.
+            {solo
+              ? 'Títulos que has visto.'
+              : 'Títulos vistos por al menos un miembro del hogar.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -173,7 +178,9 @@ export function StatsOverview({
               <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <li>{stats.progress.watchlist} pendientes</li>
                 <li>{stats.progress.watching} viendo</li>
-                <li>{stats.progress.watchedByBoth} vistos por ambos</li>
+                {solo ? null : (
+                  <li>{stats.progress.watchedByBoth} vistos por ambos</li>
+                )}
               </ul>
             </div>
           )}
@@ -186,7 +193,9 @@ export function StatsOverview({
             Marcados como vistos por mes
           </CardTitle>
           <CardDescription>
-            Cada vez que alguien del hogar marca un título como visto.
+            {solo
+              ? 'Cada vez que marcas un título como visto.'
+              : 'Cada vez que alguien del hogar marca un título como visto.'}
           </CardDescription>
         </CardHeader>
         <CardContent>

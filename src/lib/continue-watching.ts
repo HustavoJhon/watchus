@@ -35,13 +35,3 @@ export function continueWatching(
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .map(({ item, scope }) => ({ item, scope }))
 }
-
-/** Titles of several lists, each once, in the order first seen. */
-export function uniqueTitles(items: CatalogItem[]): CatalogItem[] {
-  const seen = new Set<string>()
-  return items.filter((item) => {
-    if (seen.has(item.title.id)) return false
-    seen.add(item.title.id)
-    return true
-  })
-}

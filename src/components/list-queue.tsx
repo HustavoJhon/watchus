@@ -226,7 +226,7 @@ function EmptyList({ scope }: { scope: WatchScope }) {
       <p className="max-w-sm text-sm text-muted-foreground">
         {scope === 'shared'
           ? 'Añade películas y series para ver juntos. Cada título nuevo entra al final de la lista.'
-          : 'Lo que quieras ver por tu cuenta. Tu pareja no ve esta lista.'}
+          : 'Lo que quieras ver por tu cuenta. Solo tú ves esta lista.'}
       </p>
       <Button asChild className="mt-2">
         <Link to="/app/search" search={{ q: '' }}>

@@ -43,7 +43,10 @@ export interface Seed {
  * The weight of a title as a seed: liked titles pull more than plain
  * additions, and titles actually watched more than ones only queued.
  */
-function seedWeight(item: CatalogItem, context: RecommendationContext): number {
+export function seedWeight(
+  item: CatalogItem,
+  context: RecommendationContext,
+): number {
   const ratings =
     context === 'shared'
       ? [item.ownRating, item.partnerRating]
@@ -124,6 +127,8 @@ export type Reason =
   | { kind: 'collection'; name: string }
   | { kind: 'director'; name: string; seed: string }
   | { kind: 'taste'; genre: string | null }
+  | { kind: 'popular' }
+  | { kind: 'different' }
 
 export interface Suggestion {
   candidate: TitleCandidate
@@ -224,6 +229,10 @@ export function explainReason(
       return reason.genre
         ? `Por ${plural ? 'vuestro' : 'tu'} gusto por ${reason.genre.toLowerCase()}`
         : `Encaja con ${plural ? 'vuestra' : 'tu'} lista`
+    case 'popular':
+      return 'Popular esta semana'
+    case 'different':
+      return 'Muy bien valorada y distinta a lo último'
   }
 }
 
@@ -405,17 +414,40 @@ export async function fetchRecommendationRound(
   }
 }
 
+/**
+ * What people are watching this week. The starting point for someone whose
+ * lists are still empty, so there is nothing to grow suggestions from.
+ */
+export async function fetchPopularRound(
+  mediaType: TmdbMediaType,
+  round: number,
+  excluded: ReadonlySet<string>,
+): Promise<RecommendationRound> {
+  const [genres, response] = await Promise.all([
+    fetchGenreNames().catch(() => new Map<number, string>()),
+    tmdbGet<TmdbSearchPageResponse>(`/trending/${mediaType}/week`, {
+      page: round + 1,
+    }),
+  ])
+  const signals = (response.results ?? []).map((raw, rank): Signal => ({
+    raw,
+    score: 1 - rank / 40,
+    reason: { kind: 'popular' },
+  }))
+  return {
+    suggestions: rankSuggestions(signals, mediaType, genres, excluded),
+    seeds: [],
+  }
+}
+
 /** What the recommendations panel should show. */
-export type RecommendationsView =
-  'no-seeds' | 'loading' | 'error' | 'empty' | 'ready'
+export type RecommendationsView = 'loading' | 'error' | 'empty' | 'ready'
 
 export function recommendationsView(state: {
-  seedCount: number
   isLoading: boolean
   isError: boolean
   visibleCount: number
 }): RecommendationsView {
-  if (state.seedCount === 0) return 'no-seeds'
   if (state.visibleCount > 0) return 'ready'
   if (state.isLoading) return 'loading'
   if (state.isError) return 'error'

@@ -20,6 +20,9 @@ export function toUserMessage(
   if (lower.includes('rate limit')) {
     return 'Demasiados intentos. Espera un momento y vuelve a intentarlo.'
   }
+  if (lower.includes('should be different from the old password')) {
+    return 'La nueva contraseña debe ser distinta de la actual.'
+  }
   if (lower.includes('password should be at least')) {
     return 'La contraseña debe tener al menos 6 caracteres.'
   }

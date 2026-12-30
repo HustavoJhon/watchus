@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CopyIcon, RefreshCwIcon } from 'lucide-react'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { UserAvatar } from '@/components/user-avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -115,11 +115,7 @@ function HouseholdPage() {
                 key={member.id}
                 className="flex items-center gap-3 rounded-lg border border-border p-3"
               >
-                <Avatar>
-                  <AvatarFallback>
-                    {member.display_name.slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+                <UserAvatar id={member.id} name={member.display_name} />
                 <div>
                   <p className="text-sm font-medium">{member.display_name}</p>
                   <p className="text-xs text-muted-foreground">
