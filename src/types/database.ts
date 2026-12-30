@@ -412,7 +412,7 @@ export type Database = {
       watch_sites: {
         Row: {
           created_at: string
-          household_id: string
+          created_by: string | null
           id: string
           name: string
           updated_at: string
@@ -420,7 +420,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
-          household_id?: string
+          created_by?: string | null
           id?: string
           name: string
           updated_at?: string
@@ -428,7 +428,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          household_id?: string
+          created_by?: string | null
           id?: string
           name?: string
           updated_at?: string
@@ -436,10 +436,10 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: 'watch_sites_household_id_fkey'
-            columns: ['household_id']
+            foreignKeyName: 'watch_sites_created_by_fkey'
+            columns: ['created_by']
             isOneToOne: false
-            referencedRelation: 'households'
+            referencedRelation: 'profiles'
             referencedColumns: ['id']
           },
         ]

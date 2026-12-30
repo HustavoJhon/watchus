@@ -11,8 +11,9 @@ function WatchSitesPage() {
       <header>
         <h1 className="text-xl font-bold">Dónde ver</h1>
         <p className="text-sm text-muted-foreground">
-          Las páginas donde ven películas y series. La lista es de todo el
-          hogar.
+          Páginas para ver películas y series. Las añade la gente que usa
+          WatchUs y las ve todo el mundo: comprueba la dirección antes de
+          entrar.
         </p>
       </header>
       <WatchSites />

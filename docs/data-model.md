@@ -336,14 +336,15 @@ Cobertura: `14_episode_progress.sql`.
 
 ### `watch_sites`
 
-Páginas de «Dónde ver». La lista es del hogar, no de una persona: `id`, `household_id` (lo rellena la base con `private.my_household_id()`), `name` (1 a 60 caracteres) y `url` (solo `http(s)`, única por hogar).
+Páginas de «Dónde ver». La lista es global: `id`, `created_by` (lo rellena la base con `auth.uid()`; null si se borra la cuenta), `name` (1 a 60 caracteres) y `url` (solo `http(s)`, única).
 
-| Operación     | Política                                                               |
-| ------------- | ---------------------------------------------------------------------- |
-| SELECT/DELETE | Filas de mi hogar.                                                     |
-| INSERT/UPDATE | Filas de mi hogar; el cliente solo tiene permiso sobre `name` y `url`. |
+| Operación     | Política                                                                    |
+| ------------- | --------------------------------------------------------------------------- |
+| SELECT        | Todas las filas, para cualquier persona con sesión.                         |
+| INSERT        | Como autor propio; el cliente solo tiene permiso sobre `name` y `url`.      |
+| UPDATE/DELETE | Filas propias o de la pareja; en UPDATE, permiso solo sobre `name` y `url`. |
 
-No se publica en Realtime: los cambios de la pareja aparecen al volver a cargar la sección. Cobertura: `15_watch_sites.sql`.
+No se publica en Realtime: los cambios de otras personas aparecen al volver a cargar la sección. Cobertura: `15_watch_sites.sql`.
 
 ### Realtime
 

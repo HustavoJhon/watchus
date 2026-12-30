@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canManageSite,
   describeSiteError,
   normalizeSiteUrl,
   pendingSuggestions,
@@ -66,6 +67,17 @@ describe('siteLogo', () => {
     expect(siteLogo('https://app.plex.tv/desktop')).toBe('/sites/plex.webp')
     expect(siteLogo('https://notnetflix.com/')).toBeNull()
     expect(siteLogo('https://netflix.com.example/')).toBeNull()
+  })
+})
+
+describe('canManageSite', () => {
+  it('is for the author and their partner only', () => {
+    expect(canManageSite({ created_by: 'me' }, 'me', undefined)).toBe(true)
+    expect(canManageSite({ created_by: 'ella' }, 'me', 'ella')).toBe(true)
+    expect(canManageSite({ created_by: 'otra' }, 'me', 'ella')).toBe(false)
+    expect(canManageSite({ created_by: null }, undefined, undefined)).toBe(
+      false,
+    )
   })
 })
 

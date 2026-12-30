@@ -8,9 +8,14 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/lib/auth'
 import { isMissingTableError } from '@/lib/db-errors'
-import { useWatchSiteMutations, useWatchSites } from '@/lib/queries'
+import {
+  useHouseholdContext,
+  useWatchSiteMutations,
+  useWatchSites,
+} from '@/lib/queries'
 import { toast } from '@/lib/toast'
 import {
+  canManageSite,
   describeSiteError,
   normalizeSiteUrl,
   pendingSuggestions,
@@ -24,10 +29,11 @@ function toastError(error: unknown) {
   toast({ title: describeSiteError(error), variant: 'destructive' })
 }
 
-/** «Dónde ver»: the household's shared list of pages to watch titles on. */
+/** «Dónde ver»: everyone's shared list of pages to watch titles on. */
 export function WatchSites() {
   const auth = useAuth()
   const sitesQuery = useWatchSites(auth.user)
+  const { secondMember } = useHouseholdContext(auth.user)
   const { add, update, remove } = useWatchSiteMutations()
   const [editingId, setEditingId] = useState<string | null>(null)
 
@@ -103,6 +109,11 @@ export function WatchSites() {
               ) : (
                 <SiteCard
                   site={site}
+                  canManage={canManageSite(
+                    site,
+                    auth.user?.id,
+                    secondMember?.id,
+                  )}
                   busy={remove.isPending}
                   onEdit={() => setEditingId(site.id)}
                   onRemove={() => removeSite(site)}
@@ -114,7 +125,12 @@ export function WatchSites() {
       )}
 
       <Card className="flex flex-col gap-4 p-4">
-        <h2 className="text-base font-semibold">Añadir página</h2>
+        <div>
+          <h2 className="text-base font-semibold">Añadir página</h2>
+          <p className="text-xs text-muted-foreground">
+            La verán todas las personas que usan WatchUs, no solo tu hogar.
+          </p>
+        </div>
         <SiteForm
           busy={add.isPending}
           submitLabel="Añadir"
@@ -174,11 +190,13 @@ function SiteIcon({ site }: { site: WatchSiteRow }) {
 
 function SiteCard({
   site,
+  canManage,
   busy,
   onEdit,
   onRemove,
 }: {
   site: WatchSiteRow
+  canManage: boolean
   busy: boolean
   onEdit: () => void
   onRemove: () => void
@@ -203,26 +221,30 @@ function SiteCard({
         <ExternalLinkIcon className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
         <span className="sr-only">(se abre en otra pestaña)</span>
       </a>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={`Editar ${site.name}`}
-        onClick={onEdit}
-      >
-        <PencilIcon />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        disabled={busy}
-        aria-label={`Eliminar ${site.name}`}
-        className="text-muted-foreground hover:text-destructive"
-        onClick={onRemove}
-      >
-        <TrashIcon />
-      </Button>
+      {canManage ? (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`Editar ${site.name}`}
+            onClick={onEdit}
+          >
+            <PencilIcon />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            disabled={busy}
+            aria-label={`Eliminar ${site.name}`}
+            className="text-muted-foreground hover:text-destructive"
+            onClick={onRemove}
+          >
+            <TrashIcon />
+          </Button>
+        </>
+      ) : null}
     </Card>
   )
 }

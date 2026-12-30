@@ -19,7 +19,7 @@ export interface SuggestedSite extends WatchSiteInput {
   logo: string
 }
 
-/** One-tap shortcuts; nothing is saved until the household picks one. */
+/** One-tap shortcuts; nothing is saved until someone picks one. */
 export const SUGGESTED_SITES: SuggestedSite[] = [
   {
     name: 'Netflix',
@@ -149,7 +149,22 @@ export function describeSiteError(error: unknown): string {
   return 'No se pudo guardar el cambio. Inténtalo de nuevo.'
 }
 
-/** The household's pages, oldest first. RLS limits them to the own household. */
+/**
+ * Whether the viewer may edit or remove a page: they or their partner added it.
+ * RLS decides; this only hides buttons that would do nothing.
+ */
+export function canManageSite(
+  site: Pick<WatchSiteRow, 'created_by'>,
+  userId: string | undefined,
+  partnerId: string | undefined,
+): boolean {
+  return (
+    site.created_by != null &&
+    (site.created_by === userId || site.created_by === partnerId)
+  )
+}
+
+/** Everyone's pages, oldest first. */
 export async function getWatchSites(): Promise<WatchSiteRow[]> {
   const { data, error } = await supabase
     .from('watch_sites')
@@ -159,7 +174,7 @@ export async function getWatchSites(): Promise<WatchSiteRow[]> {
   return data
 }
 
-/** The database fills in the household. */
+/** The database fills in the author. */
 export async function addWatchSite({ name, url }: WatchSiteInput) {
   const { error } = await supabase.from('watch_sites').insert({ name, url })
   if (error) throw error
