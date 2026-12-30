@@ -198,6 +198,16 @@ Sustituye las vistas de D-26 («Por ver / Recientes / Biblioteca») y el envío 
 
 En Búsqueda, antes de escribir: **Para ustedes** (semillas de Hogar, con las notas de ambos) y **Para mí** (solo la lista propia), con películas y series por separado. Cada ronda toma 4 semillas (las mejor valoradas o ya vistas primero; las puntuadas con 2 o menos no son semilla) y pide por cada una `/{tipo}/{id}` con `recommendations,keywords,credits` (una petición). Se añaden la saga de una semilla, otras películas de su director y un `discover` por los géneros y palabras clave que comparten. Las señales se suman por título, con un pequeño empuje por valoración; fuera lo que ya está en el catálogo, lo que no tiene póster o casi no tiene votos, y lo ya mostrado antes de pedir «Otras sugerencias». Cada tarjeta explica el porqué («Porque tenéis «Dark» y «1899»») y añade directamente a Hogar o a Para mí. «Ver más» encadena rondas con semillas que rotan.
 
+### D-31: «¿Qué vemos hoy?» como asistente y cuentas sin hogar
+
+**Asistente.** `src/lib/watch.ts`, sin IA ni servidor (mismas señales de D-30). Tres modos: _esta semana_ (semillas = lo visto en 7 días; si no hay, lo último), _pendiente_ (la cola, primero lo que comparte géneros con lo reciente) y _diferente_ (`discover` bien valorado sin los dos géneros más vistos). Sin historial usa `/trending`. La primera propuesta rota cada día entre las cinco mejores.
+
+**Sin hogar.** `useListScopes` dice qué listas tiene la persona; sin hogar solo existe Para mí, y Hogar no aparece en la navegación ni en las acciones.
+
+### D-32: ficha de TMDB, cabecera única y Perfil
+
+`/app/info/{tipo}/{tmdbId}` muestra cualquier título sin guardarlo; si ya está en el catálogo (o se añade desde ahí) sustituye la ruta por `/app/title/{id}`. Ambas comparten `title-details.tsx`. La navegación de escritorio vive en la cabecera y la de móvil abajo (`app-nav.tsx`). Las estadísticas pasan de Inicio a `/app/perfil`, y `/app/stats` redirige allí. La página y el tipo de la búsqueda están en la URL para que «Volver» regrese al mismo sitio.
+
 ## Flujo de datos
 
 ```

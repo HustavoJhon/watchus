@@ -20,11 +20,13 @@ WatchUs es una aplicación web para dos personas que comparten hogar. Cada títu
 - **Dos listas independientes**, Hogar y Para mí, cada una con su propia cola numerada (`#1` es lo siguiente) que se reordena arrastrando (ratón, táctil o teclado) o desde un menú.
 - **Estado por persona y por lista**: Pendiente, Viendo o Visto, con fecha de visto editable y «Deshacer».
 - **Progreso de series** por episodio, temporada o serie completa, con siguiente episodio y porcentaje.
-- **Inicio** con «Continuar viendo», «¿Qué vemos hoy?», la cola de Hogar, estadísticas y actividad reciente.
+- **Inicio** con un título destacado, «Continuar viendo», «¿Qué vemos hoy?», tus colas, lo popular de la semana y actividad reciente.
+- **Ficha de cualquier título** de TMDB (sinopsis, tráiler, reparto y similares) sin necesidad de añadirlo.
+- **Perfil** con tus cifras, favoritos, estadísticas, nombre, contraseña y hogar.
 - **Búsqueda** en el catálogo propio y en TMDB, y **recomendaciones** basadas en lo que ya tenéis.
 - **Notas** de 0,5 a 5 por título y por episodio, favoritos y una reseña por persona.
-- **Dónde ver**: una lista de páginas compartida por el hogar, con sugerencias (con su logo) y enlaces propios que cualquiera de los dos añade, edita o quita. Los logos pertenecen a sus respectivos titulares.
-- **Hogar de dos personas** con invitación por código; los cambios de Hogar llegan a la pareja en tiempo real.
+- **Dónde ver**: una lista global de páginas, con sugerencias (con su logo). Lo que añade una persona lo ven todas; solo quien lo añadió, o su pareja, lo edita o quita. Los logos pertenecen a sus respectivos titulares.
+- **Hogar de dos personas**, opcional, con invitación por código: hasta crearlo, la app funciona solo con Para mí; los cambios de Hogar llegan a la pareja en tiempo real.
 
 <p align="center">
   <img src="docs/screenshots/inicio.webp" alt="Inicio: Continuar viendo con el siguiente episodio de cada serie y la sugerencia de ¿Qué vemos hoy?" width="860" />
@@ -77,7 +79,9 @@ Los episodios no se guardan en la base de datos: se piden a TMDB al abrir una te
 - Cada ronda toma cuatro títulos semilla, priorizando los mejor valorados o ya vistos; los puntuados con 2 o menos no se usan.
 - Señales: recomendaciones de TMDB de cada semilla, su saga, otras películas del mismo director y un `discover` por los géneros y palabras clave compartidos.
 - Se descarta lo que ya está en el catálogo, lo que no tiene póster o casi no tiene votos y lo ya mostrado.
+- Con la lista vacía (una cuenta nueva) se muestra lo más popular de la semana en TMDB.
 - Cada tarjeta explica el motivo («Porque tenéis «La llegada» e «Interstellar»»). «Otras sugerencias» y «Ver más» piden rondas nuevas.
+- **«¿Qué vemos hoy?»**, en Inicio, propone un título cada vez y dice por qué: según lo visto en los últimos 7 días, algo pendiente, o algo de géneros distintos.
 
 ## Stack
 
@@ -212,11 +216,12 @@ Las migraciones son incrementales y no borran datos de usuario; se aplican en or
 | `20261203100000_watch_progress`       | Hogar y Para mí: participación por persona y lista, RPC de listas y estado                    |
 | `20261203110000_episode_progress`     | Progreso de episodios por persona y lista, y vista agregada por temporada                     |
 | `20261228100000_watch_sites`          | Páginas de «Dónde ver», compartidas por el hogar                                              |
+| `20261230100000_global_watch_sites`   | «Dónde ver» pasa a ser global, con autoría                                                    |
 
 Reglas principales:
 
 - RLS activa en todas las tablas expuestas. Solo el rol `authenticated` tiene acceso a las tablas de negocio; `anon` no lee ni escribe nada de ellas.
-- `watch_sites` es del hogar: los dos miembros leen, añaden, editan y borran las mismas filas, y solo admite direcciones `http(s)`.
+- `watch_sites` es global: cualquier persona con sesión lee y añade; solo quien añadió la página, o su pareja, la edita o borra. Solo admite direcciones `http(s)`.
 - En el resto, cada persona escribe solo sus filas y lee las de su hogar, con una excepción: todo lo de **Para mí** (participaciones, progreso, cola, y también notas por episodio y reseñas de títulos que el otro tiene solo en su lista privada) es invisible para la pareja.
 - `watch_progress` y `episode_progress` solo admiten `select`: toda escritura pasa por RPC (`add_title_to_list`, `set_title_status`, `remove_title_from_list`, `set_episodes_watched`, `reorder_*_watchlist`).
 - Las funciones `security definer` fijan `search_path = ''` y comprueban `auth.uid()`.
